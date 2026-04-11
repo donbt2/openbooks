@@ -4,6 +4,7 @@ import { enableMapSet } from "immer";
 import throttle from "lodash/throttle";
 import { TypedUseSelectorHook, useDispatch, useSelector } from "react-redux";
 import { openbooksApi } from "./api";
+import authReducer from "./authSlice";
 import historyReducer from "./historySlice";
 import notificationReducer from "./notificationSlice";
 import { websocketConn } from "./socketMiddleware";
@@ -14,6 +15,7 @@ enableMapSet();
 
 export const store = configureStore({
   reducer: {
+    auth: authReducer,
     state: stateReducer,
     history: historyReducer,
     notifications: notificationReducer,

@@ -14,6 +14,7 @@ interface AppState {
   activeItem: HistoryItem | null;
   username?: string;
   inFlightDownloads: string[];
+  consoleLogs: { [username: string]: string[] };
 }
 
 const loadActive = (): HistoryItem | null => {
@@ -29,7 +30,8 @@ const initialState: AppState = {
   isSidebarOpen: true,
   activeItem: loadActive(),
   username: undefined,
-  inFlightDownloads: []
+  inFlightDownloads: [],
+  consoleLogs: {}
 };
 
 const stateSlice = createSlice({
@@ -53,7 +55,23 @@ const stateSlice = createSlice({
     },
     toggleSidebar(state) {
       state.isSidebarOpen = !state.isSidebarOpen;
+    },
+    clearConsole(state, action: PayloadAction<string>) {
+      state.consoleLogs[action.payload] = [];
     }
+  },
+  extraReducers: (builder) => {
+    builder.addCase("state/add_console_log", (state, action: any) => {
+      const { username, raw } = action.payload;
+      if (!state.consoleLogs[username]) {
+        state.consoleLogs[username] = [];
+      }
+      state.consoleLogs[username].push(raw);
+      // Limit to last 500 logs
+      if (state.consoleLogs[username].length > 500) {
+        state.consoleLogs[username].shift();
+      }
+    });
   }
 });
 
@@ -126,7 +144,8 @@ export const {
   setUsername,
   addInFlightDownload,
   removeInFlightDownload,
-  toggleSidebar
+  toggleSidebar,
+  clearConsole
 } = stateSlice.actions;
 
 export { stateSlice, sendMessage, sendDownload, sendSearch, setSearchResults };

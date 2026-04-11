@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"log"
+	"sync"
 	"time"
 
 	"github.com/evan-buss/openbooks/irc"
@@ -25,11 +26,6 @@ const (
 	maxMessageSize = 512
 )
 
-var upgrader = websocket.Upgrader{
-	ReadBufferSize:  1024,
-	WriteBufferSize: 1024,
-}
-
 // Client is a middleman between the websocket connection and the hub.
 type Client struct {
 	// Unique ID for the client
@@ -50,7 +46,17 @@ type Client struct {
 	log *log.Logger
 
 	// Context is used to signal when this client should close.
-	ctx context.Context
+	ctx    context.Context
+	cancel context.CancelFunc
+
+	// Mutex to guard the lastSearch timestamp
+	lastSearchMutex sync.Mutex
+
+	// The time the last search was performed. Used to rate limit searches.
+	lastSearch time.Time
+
+	// Admins monitoring this connection
+	ConsoleObservers []uuid.UUID
 }
 
 // readPump pumps messages from the websocket connection to the hub.

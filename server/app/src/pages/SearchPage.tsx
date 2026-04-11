@@ -8,10 +8,12 @@ import {
   MediaQuery,
   Stack,
   TextInput,
-  Title
+  Title,
+  Tooltip
 } from "@mantine/core";
-import { MagnifyingGlass, Sidebar, Warning } from "phosphor-react";
+import { MagnifyingGlass, Sidebar, Warning, BookBookmark, Hash, Shield } from "phosphor-react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import image from "../assets/reading.svg";
 import BookTable from "../components/tables/BookTable";
 import ErrorTable from "../components/tables/ErrorTable";
@@ -24,7 +26,8 @@ const useStyles = createStyles(
     stack: {
       minWidth: "100%",
       margin: theme.spacing.xl,
-      backgroundColor: theme.colors.blue[0]
+      position: "relative",
+      zIndex: 1,
     },
     wFull: {
       width: "100%"
@@ -40,8 +43,8 @@ const useStyles = createStyles(
             ? theme.colors.dark[8]
             : theme.colors.dark[2]
           : errorMode
-          ? theme.colors.white
-          : theme.colors.dark[3],
+            ? theme.colors.white
+            : theme.colors.dark[3],
       "&:hover": {
         backgroundColor:
           theme.colorScheme === "dark"
@@ -49,8 +52,8 @@ const useStyles = createStyles(
               ? theme.colors.brand[3]
               : theme.colors.dark[7]
             : errorMode
-            ? theme.colors.brand[5]
-            : theme.colors.gray[1]
+              ? theme.colors.brand[5]
+              : theme.colors.gray[1]
       }
     }
   })
@@ -60,6 +63,7 @@ export default function SearchPage() {
   const dispatch = useAppDispatch();
   const activeItem = useAppSelector((store) => store.state.activeItem);
   const opened = useAppSelector((store) => store.state.isSidebarOpen);
+  const isAdmin = useAppSelector((store) => store.auth.isAdmin);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [showErrors, setShowErrors] = useState(false);
@@ -134,62 +138,120 @@ export default function SearchPage() {
             }
             radius="md"
             type="search"
-            icon={<MagnifyingGlass weight="bold" size={22} />}
+            size="md"
+            icon={<MagnifyingGlass weight="bold" size={20} />}
             required
+            styles={(theme) => ({
+              input: {
+                transition: "all 0.2s ease",
+                "&:focus-within": {
+                  boxShadow: theme.shadows.md,
+                  border: `1px solid ${theme.colors.brand[5]}`,
+                },
+              },
+            })}
           />
 
           <Button
             type="submit"
-            color={theme.colorScheme === "dark" ? "brand.2" : "brand"}
+            size="md"
             disabled={!validInput}
             radius="md"
             variant={validInput ? "gradient" : "default"}
-            gradient={{ from: "brand.4", to: "brand.3" }}>
+            gradient={{ from: "brand.5", to: "brand.7" }}
+            sx={{
+              transition: "transform 150ms ease, box-shadow 150ms ease",
+              "&:hover": validInput ? {
+                transform: "translateY(-1px)",
+                boxShadow: "0 6px 12px rgba(51, 102, 255, 0.25)"
+              } : {}
+            }}>
             {errorMode ? "Download" : "Search"}
           </Button>
+
+          {isAdmin && (
+            <Tooltip label="Admin Dashboard">
+              <ActionIcon
+                size="lg"
+                variant="light"
+                color="brand"
+                onClick={() => { window.location.hash = "#/admin"; }}>
+                <Shield weight="bold" size={20} />
+              </ActionIcon>
+            </Tooltip>
+          )}
         </Group>
       </form>
 
       {hasErrors && (
-        <Button
-          className={classes.errorToggle}
-          variant={errorMode ? "filled" : "subtle"}
-          onClick={() => setShowErrors((show) => !show)}
-          leftIcon={<Warning size={18} />}
-          size="xs">
-          {activeItem?.errors?.length} Parsing{" "}
-          {activeItem?.errors?.length === 1 ? "Error" : "Errors"}
-        </Button>
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.2 }}>
+          <Button
+            className={classes.errorToggle}
+            variant={errorMode ? "filled" : "subtle"}
+            onClick={() => setShowErrors((show) => !show)}
+            leftIcon={<Warning size={18} />}
+            size="xs"
+            color="red">
+            {activeItem?.errors?.length} Parsing{" "}
+            {activeItem?.errors?.length === 1 ? "Error" : "Errors"}
+          </Button>
+        </motion.div>
       )}
-      {!activeItem ? (
-        <Center style={{ height: "100%", width: "100%" }}>
-          <Stack align="center">
-            <Title weight="normal" align="center">
-              Search a book to get started.
-            </Title>
-            <MediaQuery smallerThan="md" styles={{ display: "none" }}>
-              <Image
-                width={600}
-                fit="contain"
-                src={image}
-                alt="person reading"
-              />
-            </MediaQuery>
-            <MediaQuery largerThan="md" styles={{ display: "none" }}>
-              <Image
-                width={300}
-                fit="contain"
-                src={image}
-                alt="person reading"
-              />
-            </MediaQuery>
-          </Stack>
-        </Center>
-      ) : errorMode ? (
-        errorTable
-      ) : (
-        bookTable
-      )}
+
+      <AnimatePresence mode="wait">
+        {!activeItem ? (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, ease: "easeOut" }}
+            style={{ width: "100%", height: "100%" }}>
+            <Center style={{ height: "100%", width: "100%" }}>
+              <Stack align="center" mt="xl">
+                <Title weight={600} align="center" order={2} sx={(theme) => ({
+                  color: theme.colorScheme === "dark" ? theme.colors.dark[1] : theme.colors.gray[7],
+                  marginBottom: theme.spacing.lg
+                })}>
+                  What would you like to read today?
+                </Title>
+                <MediaQuery smallerThan="md" styles={{ display: "none" }}>
+                  <motion.div
+                    whileHover={{ scale: 1.02 }}
+                    transition={{ type: "spring", stiffness: 300 }}>
+                    <Image
+                      width={450}
+                      fit="contain"
+                      src={image}
+                      alt="person reading"
+                      style={{ filter: "drop-shadow(0 20px 30px rgba(0,0,0,0.15))" }}
+                    />
+                  </motion.div>
+                </MediaQuery>
+                <MediaQuery largerThan="md" styles={{ display: "none" }}>
+                  <Image
+                    width={250}
+                    fit="contain"
+                    src={image}
+                    alt="person reading"
+                  />
+                </MediaQuery>
+              </Stack>
+            </Center>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="results"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.3 }}
+            style={{ width: "100%", flex: 1, display: "flex", flexDirection: "column" }}>
+            {errorMode ? errorTable : bookTable}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </Stack>
   );
 }

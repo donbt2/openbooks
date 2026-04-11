@@ -4,7 +4,6 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"github.com/evan-buss/openbooks/irc"
 	"io/fs"
@@ -19,6 +18,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/gorilla/websocket"
 )
 
 //go:embed app/dist
@@ -27,15 +27,36 @@ var reactClient embed.FS
 func (server *server) registerRoutes() *chi.Mux {
 	router := chi.NewRouter()
 	router.Handle("/*", server.staticFilesHandler("app/dist"))
-	router.Get("/ws", server.serveWs())
-	router.Get("/stats", server.statsHandler())
-	router.Get("/servers", server.serverListHandler())
 
+	// Public auth routes
+	router.Post("/api/register", server.registerHandler())
+	router.Post("/api/login", server.loginHandler())
+	router.Post("/api/logout", server.logoutHandler())
+
+	// Protected routes — require valid JWT
 	router.Group(func(r chi.Router) {
-		r.Use(server.requireUser)
+		r.Use(server.requireAuth)
+		r.Get("/api/me", server.meHandler())
+		r.Get("/ws", server.serveWs())
+		r.Get("/stats", server.statsHandler())
+		r.Get("/servers", server.serverListHandler())
 		r.Get("/library", server.getAllBooksHandler())
 		r.Delete("/library/{fileName}", server.deleteBooksHandler())
 		r.Get("/library/*", server.getBookHandler())
+
+		// Admin routes
+		r.Group(func(admin chi.Router) {
+			admin.Use(server.requireAdmin)
+			admin.Get("/api/admin/users", server.listUsersHandler())
+			admin.Post("/api/admin/users/reset-password", server.resetPasswordHandler())
+			admin.Post("/api/admin/users/toggle-admin", server.toggleAdminHandler())
+			admin.Delete("/api/admin/users", server.resetAllUsersHandler())
+
+			// System Management
+			admin.Get("/api/admin/system/metrics", server.systemMetricsHandler())
+			admin.Post("/api/admin/system/restart", server.restartHandler())
+			admin.Post("/api/admin/system/shutdown", server.shutdownHandler())
+		})
 	})
 
 	return router
@@ -44,55 +65,181 @@ func (server *server) registerRoutes() *chi.Mux {
 // serveWs handles websocket requests from the peer.
 func (server *server) serveWs() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		cookie, err := r.Cookie("OpenBooks")
-		if errors.Is(err, http.ErrNoCookie) {
-			cookie = &http.Cookie{
-				Name:     "OpenBooks",
-				Value:    uuid.New().String(),
-				Secure:   false,
-				HttpOnly: true,
-				Expires:  time.Now().Add(time.Hour * 24 * 7),
-				SameSite: http.SameSiteStrictMode,
-			}
-			w.Header().Add("Set-Cookie", cookie.String())
+		username := getUsernameFromCtx(r.Context())
+		if username == "" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
 		}
 
-		userId, err := uuid.Parse(cookie.Value)
-		_, alreadyConnected := server.clients[userId]
+		userId := uuid.New()
+		server.mu.RLock()
+		_, alreadyConnected := server.clientByUsername(username)
+		server.mu.RUnlock()
 
-		// If invalid UUID or the same browser tries to connect again or multiple browser connections
-		// Don't connect to IRC or create new client
-		if err != nil || alreadyConnected || len(server.clients) > 0 {
+		// Don't connect if the same user tries to connect again
+		if alreadyConnected {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
 
-		upgrader.CheckOrigin = func(req *http.Request) bool {
-			return true
+		upgrader := websocket.Upgrader{
+			ReadBufferSize:  1024,
+			WriteBufferSize: 1024,
+			CheckOrigin:     func(r *http.Request) bool { return true },
 		}
-
-		conn, err := upgrader.Upgrade(w, r, w.Header())
+		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			server.log.Println(err)
 			return
 		}
 
+		ctx, cancel := context.WithCancel(context.Background())
+
 		client := &Client{
 			conn: conn,
 			send: make(chan interface{}, 128),
 			uuid: userId,
-			irc:  irc.New(server.config.UserName, server.config.UserAgent),
-			log:  log.New(os.Stdout, fmt.Sprintf("CLIENT (%s): ", server.config.UserName), log.LstdFlags|log.Lmsgprefix),
-			ctx:  context.Background(),
+			irc:  irc.New(username, server.config.UserAgent),
+			log:  log.New(os.Stdout, fmt.Sprintf("CLIENT (%s): ", username), log.LstdFlags|log.Lmsgprefix),
+			ctx:    ctx,
+			cancel: cancel,
 		}
 
-		server.log.Printf("Client connected from %s\n", conn.RemoteAddr().String())
+		server.log.Printf("Client connected from %s (user: %s)\n", conn.RemoteAddr().String(), username)
 		client.log.Println("New client created.")
 
 		server.register <- client
 
 		go server.writePump(client)
 		go server.readPump(client)
+	}
+}
+
+// clientByUsername checks if a client with the given username already exists.
+// The caller should hold the server.mu lock if calling this within a loop.
+func (server *server) clientByUsername(username string) (*Client, bool) {
+	for _, client := range server.clients {
+		if client.irc.Username == username {
+			return client, true
+		}
+	}
+	return nil, false
+}
+
+// --- Auth Handlers ---
+
+type authRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+type authResponse struct {
+	Username string `json:"username"`
+	IsAdmin  bool   `json:"isAdmin"`
+	Message  string `json:"message,omitempty"`
+}
+
+func (server *server) registerHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req authRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, `{"error":"Invalid request body"}`, http.StatusBadRequest)
+			return
+		}
+
+		if len(req.Username) < 3 {
+			http.Error(w, `{"error":"Username must be at least 3 characters"}`, http.StatusBadRequest)
+			return
+		}
+
+		if len(req.Password) < 6 {
+			http.Error(w, `{"error":"Password must be at least 6 characters"}`, http.StatusBadRequest)
+			return
+		}
+
+		if err := server.userStore.CreateUser(req.Username, req.Password); err != nil {
+			http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusConflict)
+			return
+		}
+
+		server.log.Printf("New user registered: %s\n", req.Username)
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(authResponse{
+			Username: req.Username,
+			Message:  "Registration successful",
+		})
+	}
+}
+
+func (server *server) loginHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req authRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, `{"error":"Invalid request body"}`, http.StatusBadRequest)
+			return
+		}
+
+		user, err := server.userStore.Authenticate(req.Username, req.Password)
+		if err != nil {
+			http.Error(w, `{"error":"Invalid credentials"}`, http.StatusUnauthorized)
+			return
+		}
+
+		tokenStr, err := generateToken(user.Username, server.config.JWTSecret, 7*24*time.Hour)
+		if err != nil {
+			server.log.Printf("Error generating token: %v\n", err)
+			http.Error(w, `{"error":"Internal server error"}`, http.StatusInternalServerError)
+			return
+		}
+
+		http.SetCookie(w, &http.Cookie{
+			Name:     tokenCookieName,
+			Value:    tokenStr,
+			HttpOnly: true,
+			Secure:   false,
+			SameSite: http.SameSiteStrictMode,
+			Path:     "/",
+			Expires:  time.Now().Add(7 * 24 * time.Hour),
+		})
+
+		server.log.Printf("User logged in: %s\n", user.Username)
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(authResponse{
+			Username: user.Username,
+			IsAdmin:  user.IsAdmin || user.Username == "admin",
+		})
+	}
+}
+
+func (server *server) logoutHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{
+			Name:     tokenCookieName,
+			Value:    "",
+			HttpOnly: true,
+			Secure:   false,
+			SameSite: http.SameSiteStrictMode,
+			Path:     "/",
+			MaxAge:   -1,
+		})
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"message": "Logged out"})
+	}
+}
+
+func (server *server) meHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		username := getUsernameFromCtx(r.Context())
+		user, _ := server.userStore.GetUser(username)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(authResponse{
+			Username: username,
+			IsAdmin:  user.IsAdmin || username == "admin",
+		})
 	}
 }
 
@@ -115,6 +262,8 @@ func (server *server) statsHandler() http.HandlerFunc {
 	}
 
 	return func(w http.ResponseWriter, r *http.Request) {
+		server.mu.RLock()
+		defer server.mu.RUnlock()
 		result := make([]statsReponse, 0, len(server.clients))
 
 		for _, client := range server.clients {
@@ -150,10 +299,15 @@ func (server *server) getAllBooksHandler() http.HandlerFunc {
 			return
 		}
 
-		libraryDir := filepath.Join(server.config.DownloadDir, "books")
+		username := getUsernameFromCtx(r.Context())
+		libraryDir := filepath.Join(server.config.DownloadDir, "books", username)
 		books, err := os.ReadDir(libraryDir)
 		if err != nil {
-			server.log.Printf("Unable to list books. %s\n", err)
+			if os.IsNotExist(err) {
+				books = []os.DirEntry{}
+			} else {
+				server.log.Printf("Unable to list books for user %s. %s\n", username, err)
+			}
 		}
 
 		output := make([]download, 0)
@@ -183,8 +337,9 @@ func (server *server) getAllBooksHandler() http.HandlerFunc {
 
 func (server *server) getBookHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		username := getUsernameFromCtx(r.Context())
 		_, fileName := path.Split(r.URL.Path)
-		bookPath := filepath.Join(server.config.DownloadDir, "books", fileName)
+		bookPath := filepath.Join(server.config.DownloadDir, "books", username, fileName)
 
 		http.ServeFile(w, r, bookPath)
 
@@ -205,10 +360,87 @@ func (server *server) deleteBooksHandler() http.HandlerFunc {
 			w.WriteHeader(http.StatusInternalServerError)
 		}
 
-		err = os.Remove(filepath.Join(server.config.DownloadDir, "books", fileName))
+		username := getUsernameFromCtx(r.Context())
+		err = os.Remove(filepath.Join(server.config.DownloadDir, "books", username, fileName))
 		if err != nil {
-			server.log.Printf("Error deleting book file: %s\n", err)
+			server.log.Printf("Error deleting book file for user %s: %s\n", username, err)
 			w.WriteHeader(http.StatusInternalServerError)
 		}
+	}
+}
+
+func (server *server) listUsersHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		users := server.userStore.ListUsers()
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(users)
+	}
+}
+
+func (server *server) resetPasswordHandler() http.HandlerFunc {
+	type resetRequest struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req resetRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, `{"error":"Invalid request body"}`, http.StatusBadRequest)
+			return
+		}
+
+		if err := server.userStore.UpdatePassword(req.Username, req.Password); err != nil {
+			http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(map[string]string{"message": "Password reset successful"})
+	}
+}
+
+func (server *server) toggleAdminHandler() http.HandlerFunc {
+	type toggleRequest struct {
+		Username string `json:"username"`
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req toggleRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, `{"error":"Invalid request body"}`, http.StatusBadRequest)
+			return
+		}
+
+		if err := server.userStore.ToggleAdmin(req.Username); err != nil {
+			http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(map[string]string{"message": "Admin status toggled successfully"})
+	}
+}
+
+func (server *server) resetAllUsersHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := server.userStore.Reset(); err != nil {
+			http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
+			return
+		}
+
+		server.log.Println("ADMIN: All users have been wiped from the system.")
+
+		// Logout the current admin since they no longer exist
+		http.SetCookie(w, &http.Cookie{
+			Name:     tokenCookieName,
+			Value:    "",
+			HttpOnly: true,
+			Secure:   false,
+			SameSite: http.SameSiteStrictMode,
+			Path:     "/",
+			MaxAge:   -1,
+		})
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"message": "System reset successful. All users deleted."})
 	}
 }

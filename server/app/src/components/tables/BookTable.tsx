@@ -23,6 +23,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { MagnifyingGlass, User } from "phosphor-react";
 import { useMemo, useRef, useState } from "react";
 import { useSelector } from "react-redux";
+import { motion } from "framer-motion";
 import { useGetServersQuery } from "../../state/api";
 import { BookDetail } from "../../state/messages";
 import { sendDownload } from "../../state/stateSlice";
@@ -270,17 +271,21 @@ function DownloadButton({ book }: { book: string }) {
   };
 
   return (
-    <Button
-      compact
-      size="xs"
-      radius="sm"
-      onClick={onClick}
-      sx={{ fontWeight: "normal", width: 80 }}>
-      {isInFlight ? (
-        <Loader variant="dots" color="gray" />
-      ) : (
-        <span>Download</span>
-      )}
-    </Button>
+    <motion.div whileHover={{ scale: !isInFlight ? 1.05 : 1 }} whileTap={{ scale: 0.95 }}>
+      <Button
+        compact
+        size="xs"
+        radius="xl"
+        variant="gradient"
+        gradient={{ from: "brand.4", to: "brand.6" }}
+        onClick={onClick}
+        sx={{ fontWeight: 500, width: 85, boxShadow: "0 2px 8px rgba(51, 102, 255, 0.25)" }}>
+        {isInFlight ? (
+          <Loader variant="dots" color="white" />
+        ) : (
+          <span>Download</span>
+        )}
+      </Button>
+    </motion.div>
   );
 }

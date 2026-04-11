@@ -10,7 +10,10 @@ export enum MessageType {
   CONNECT,
   SEARCH,
   DOWNLOAD,
-  RATELIMIT
+  RATELIMIT,
+  CONSOLE_ATTACH,
+  CONSOLE_DATA,
+  CONSOLE_SEND
 }
 
 // Notification is used to show a UI toast notification the the user.

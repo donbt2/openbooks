@@ -33,13 +33,13 @@ type server struct {
 	// Unregister requests from clients.
 	unregister chan *Client
 
+	// User authentication store
+	userStore *UserStore
+
 	log *log.Logger
+	mu  sync.RWMutex
 
-	// Mutex to guard the lastSearch timestamp
-	lastSearchMutex sync.Mutex
-
-	// The time the last search was performed. Used to rate limit searches.
-	lastSearch time.Time
+	startTime time.Time
 }
 
 // Config contains settings for server
@@ -56,9 +56,16 @@ type Config struct {
 	SearchBot               string
 	DisableBrowserDownloads bool
 	UserAgent               string
+	JWTSecret               string
+	ResetUsers              bool
 }
 
 func New(config Config) *server {
+	// Auto-generate JWT secret if not provided
+	if config.JWTSecret == "" {
+		config.JWTSecret = uuid.New().String()
+	}
+
 	return &server{
 		repository: NewRepository(),
 		config:     &config,
@@ -66,6 +73,7 @@ func New(config Config) *server {
 		unregister: make(chan *Client),
 		clients:    make(map[uuid.UUID]*Client),
 		log:        log.New(os.Stdout, "SERVER: ", log.LstdFlags|log.Lmsgprefix),
+		startTime:  time.Now(),
 	}
 }
 
@@ -81,11 +89,27 @@ func Start(config Config) {
 		AllowCredentials: true,
 		AllowedOrigins:   []string{"http://127.0.0.1:5173"},
 		AllowedHeaders:   []string{"*"},
-		AllowedMethods:   []string{"GET", "DELETE"},
+		AllowedMethods:   []string{"GET", "POST", "DELETE"},
 	}
 	router.Use(cors.New(corsConfig).Handler)
 
 	server := New(config)
+
+	// Initialize user store
+	userStore, err := NewUserStore(config.DownloadDir)
+	if err != nil {
+		server.log.Fatalf("Failed to initialize user store: %v", err)
+	}
+
+	if config.ResetUsers {
+		server.log.Println("CLI: Resetting all users as requested.")
+		if err := userStore.Reset(); err != nil {
+			server.log.Printf("Failed to reset users: %v\n", err)
+		}
+	}
+
+	server.userStore = userStore
+
 	routes := server.registerRoutes()
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -106,21 +130,25 @@ func (server *server) startClientHub(ctx context.Context) {
 	for {
 		select {
 		case client := <-server.register:
+			server.mu.Lock()
 			server.clients[client.uuid] = client
+			server.mu.Unlock()
 		case client := <-server.unregister:
+			server.mu.Lock()
 			if _, ok := server.clients[client.uuid]; ok {
-				_, cancel := context.WithCancel(client.ctx)
+				client.cancel()
 				close(client.send)
-				cancel()
 				delete(server.clients, client.uuid)
 			}
+			server.mu.Unlock()
 		case <-ctx.Done():
+			server.mu.Lock()
 			for _, client := range server.clients {
-				_, cancel := context.WithCancel(client.ctx)
+				client.cancel()
 				close(client.send)
-				cancel()
 				delete(server.clients, client.uuid)
 			}
+			server.mu.Unlock()
 			return
 		}
 	}

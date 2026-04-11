@@ -1,17 +1,31 @@
 import {
   AppShell,
+  Center,
   ColorScheme,
   ColorSchemeProvider,
   createEmotionCache,
   createStyles,
+  Loader,
   MantineProvider
 } from "@mantine/core";
 import { useLocalStorage } from "@mantine/hooks";
 import { NotificationsProvider } from "@mantine/notifications";
+import {
+  HashRouter,
+  Navigate,
+  Route,
+  Routes,
+} from "react-router-dom";
+import { useEffect } from "react";
 import NotificationDrawer from "./components/drawer/NotificationDrawer";
 import Sidebar from "./components/sidebar/Sidebar";
+import LoginPage from "./pages/LoginPage";
 import SearchPage from "./pages/SearchPage";
+import AdminPage from "./pages/AdminPage";
+import ConsolePage from "./pages/ConsolePage";
+import { checkAuth } from "./state/authSlice";
 import { useAppDispatch, useAppSelector } from "./state/store";
+import { useState } from "react";
 
 const emotionCache = createEmotionCache({ key: "openbooks" });
 
@@ -30,6 +44,44 @@ const useStyles = createStyles(() => ({
   }
 }));
 
+// Guard component for authenticated users
+function PrivateRoute({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, isCheckingAuth } = useAppSelector((s) => s.auth);
+
+  if (isCheckingAuth) {
+    return (
+      <Center style={{ minHeight: "100vh" }}>
+        <Loader size="xl" color="brand" />
+      </Center>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <LoginPage />;
+  }
+
+  return <>{children}</>;
+}
+
+// Guard component for admin users
+function AdminRoute({ children }: { children: React.ReactNode }) {
+  const { isAdmin, isCheckingAuth } = useAppSelector((s) => s.auth);
+
+  if (isCheckingAuth) {
+    return (
+      <Center style={{ minHeight: "100vh" }}>
+        <Loader size="xl" color="brand" />
+      </Center>
+    );
+  }
+
+  if (!isAdmin) {
+    return <Navigate to="/" replace />;
+  }
+
+  return <>{children}</>;
+}
+
 export default function App() {
   const { classes } = useStyles();
   const [colorScheme, setColorScheme] = useLocalStorage({
@@ -39,7 +91,11 @@ export default function App() {
   });
 
   const dispatch = useAppDispatch();
-  const open = useAppSelector((state) => state.state.isSidebarOpen);
+
+  // Check for existing session on mount
+  useEffect(() => {
+    dispatch(checkAuth());
+  }, [dispatch]);
 
   return (
     <ColorSchemeProvider
@@ -80,22 +136,54 @@ export default function App() {
           }
         }}>
         <NotificationsProvider position="top-center">
-          <AppShell
-            navbar={<Sidebar />}
-            padding={0}
-            styles={(theme) => ({
-              main: {
-                backgroundColor:
-                  theme.colorScheme === "dark"
-                    ? theme.colors.dark[8]
-                    : theme.colors.gray[0]
-              }
-            })}>
-            <div className={classes.wrapper}>
-              <SearchPage />
-              <NotificationDrawer />
-            </div>
-          </AppShell>
+          <HashRouter>
+            <Routes>
+              {/* Authenticated Routes */}
+              <Route
+                path="/*"
+                element={
+                  <PrivateRoute>
+                    <AppShell
+                      navbar={<Sidebar />}
+                      padding={0}
+                      styles={(theme) => ({
+                        main: {
+                          background:
+                            theme.colorScheme === "dark"
+                              ? `linear-gradient(135deg, ${theme.colors.dark[8]} 0%, ${theme.colors.dark[7]} 50%, ${theme.colors.brand[9]} 100%)`
+                              : `linear-gradient(135deg, ${theme.colors.gray[1]} 0%, ${theme.colors.gray[0]} 50%, ${theme.colors.brand[0]} 100%)`
+                        }
+                      })}>
+                      <div className={classes.wrapper}>
+                        <Routes>
+                          <Route path="/" element={<SearchPage />} />
+                          <Route
+                            path="/admin"
+                            element={
+                              <AdminRoute>
+                                <AdminPage />
+                              </AdminRoute>
+                            }
+                          />
+                          <Route
+                            path="/console/:username"
+                            element={
+                              <AdminRoute>
+                                <ConsolePage />
+                              </AdminRoute>
+                            }
+                          />
+                          {/* Fallback to SearchPage for any other nested route */}
+                          <Route path="*" element={<Navigate to="/" replace />} />
+                        </Routes>
+                        <NotificationDrawer />
+                      </div>
+                    </AppShell>
+                  </PrivateRoute>
+                }
+              />
+            </Routes>
+          </HashRouter>
         </NotificationsProvider>
       </MantineProvider>
     </ColorSchemeProvider>

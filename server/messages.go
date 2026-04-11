@@ -19,6 +19,9 @@ const (
 	SEARCH
 	DOWNLOAD
 	RATELIMIT
+	CONSOLE_ATTACH
+	CONSOLE_DATA
+	CONSOLE_SEND
 )
 
 type NotificationType int
@@ -146,5 +149,33 @@ func newErrorResponse(title string) StatusResponse {
 		MessageType:      STATUS,
 		NotificationType: DANGER,
 		Title:            title,
+	}
+}
+
+// ConsoleAttachRequest is a request for an admin to monitor a user's IRC connection.
+type ConsoleAttachRequest struct {
+	TargetUsername string `json:"targetUsername"`
+}
+
+// ConsoleDataResponse is a payload containing raw IRC protocol strings.
+type ConsoleDataResponse struct {
+	StatusResponse
+	Raw      string `json:"raw"`
+	Username string `json:"username"`
+}
+
+// ConsoleSendRequest is a request from an admin to send raw commands to an IRC server.
+type ConsoleSendRequest struct {
+	TargetUsername string `json:"targetUsername"`
+	Raw            string `json:"raw"`
+}
+
+func newConsoleDataResponse(username, raw string) ConsoleDataResponse {
+	return ConsoleDataResponse{
+		StatusResponse: StatusResponse{
+			MessageType: CONSOLE_DATA,
+		},
+		Username: username,
+		Raw:      raw,
 	}
 }

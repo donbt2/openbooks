@@ -10,15 +10,20 @@ import {
   Tooltip,
   useMantineColorScheme
 } from "@mantine/core";
+import { motion, AnimatePresence } from "framer-motion";
 import { useLocalStorage } from "@mantine/hooks";
 import {
   BellSimple,
   IdentificationBadge,
   MoonStars,
   Plugs,
+  Shield,
   Sidebar as SidebarIcon,
+  SignOut,
   Sun
 } from "phosphor-react";
+import { useNavigate } from "react-router-dom";
+import { logout } from "../../state/authSlice";
 import { toggleDrawer } from "../../state/notificationSlice";
 import { toggleSidebar } from "../../state/stateSlice";
 import { useAppDispatch, useAppSelector } from "../../state/store";
@@ -29,15 +34,26 @@ const useStyles = createStyles((theme, _params, getRef) => {
   return {
     navbar: {
       backgroundColor:
-        theme.colorScheme === "dark" ? theme.colors.dark[7] : theme.white
+        theme.colorScheme === "dark" 
+          ? theme.fn.rgba(theme.colors.dark[8], 0.95) 
+          : theme.fn.rgba(theme.white, 0.95),
+      backdropFilter: "blur(12px)",
+      boxShadow: "4px 0 24px rgba(0,0,0,0.05)",
+      borderRight: theme.colorScheme === "dark" 
+        ? `1px solid ${theme.colors.dark[6]}` 
+        : `1px solid ${theme.colors.gray[2]}`,
     },
     footer: {
       borderTop: `1px solid ${
         theme.colorScheme === "dark"
-          ? theme.colors.dark[4]
-          : theme.colors.gray[3]
+          ? theme.colors.dark[6]
+          : theme.colors.gray[2]
       }`,
-      paddingTop: theme.spacing.sm
+      paddingTop: theme.spacing.md,
+      paddingBottom: theme.spacing.md,
+      backgroundColor: theme.colorScheme === "dark" 
+          ? theme.fn.rgba(theme.colors.dark[8], 0.5) 
+          : theme.fn.rgba(theme.colors.gray[0], 0.5),
     }
   };
 });
@@ -45,10 +61,13 @@ const useStyles = createStyles((theme, _params, getRef) => {
 export default function Sidebar() {
   const { classes } = useStyles();
   const { colorScheme, toggleColorScheme } = useMantineColorScheme();
+  const navigate = useNavigate();
 
   const dispatch = useAppDispatch();
   const connected = useAppSelector((store) => store.state.isConnected);
   const username = useAppSelector((store) => store.state.username);
+  const authUser = useAppSelector((store) => store.auth.user);
+  const isAdmin = useAppSelector((store) => store.auth.isAdmin);
   const opened = useAppSelector((store) => store.state.isSidebarOpen);
 
   const [index, setIndex] = useLocalStorage<"books" | "history">({
@@ -76,11 +95,15 @@ export default function Sidebar() {
               label={`OpenBooks server ${
                 connected ? "connected" : "disconnected"
               }.`}>
-              <ActionIcon
-                disabled={!connected}
-                onClick={() => dispatch(toggleDrawer())}>
-                <BellSimple weight="bold" size={18} />
-              </ActionIcon>
+              <motion.div whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}>
+                <ActionIcon
+                  disabled={!connected}
+                  onClick={() => dispatch(toggleDrawer())}
+                  variant="light"
+                  color={connected ? "brand" : "gray"}>
+                  <BellSimple weight="bold" size={18} />
+                </ActionIcon>
+              </motion.div>
             </Tooltip>
             <MediaQuery largerThan="sm" styles={{ display: "none" }}>
               <Burger
@@ -135,7 +158,7 @@ export default function Sidebar() {
                     textOverflow: "ellipsis",
                     whiteSpace: "nowrap"
                   }}>
-                  {username}
+                  {authUser || username}
                 </Text>
               </>
             ) : (
@@ -147,16 +170,44 @@ export default function Sidebar() {
           </Group>
 
           <Group align="end" spacing="xs">
-            <ActionIcon onClick={() => toggleColorScheme()}>
-              {colorScheme === "dark" ? (
-                <Sun size={18} weight="bold" />
-              ) : (
-                <MoonStars size={18} weight="bold" />
-              )}
-            </ActionIcon>
-            <ActionIcon onClick={() => dispatch(toggleSidebar())}>
-              <SidebarIcon weight="bold" size={18} />
-            </ActionIcon>
+            <motion.div whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}>
+              <ActionIcon variant="light" onClick={() => toggleColorScheme()}>
+                {colorScheme === "dark" ? (
+                  <Sun size={18} weight="bold" />
+                ) : (
+                  <MoonStars size={18} weight="bold" />
+                )}
+              </ActionIcon>
+            </motion.div>
+            <motion.div whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}>
+              <ActionIcon variant="light" onClick={() => dispatch(toggleSidebar())}>
+                <SidebarIcon weight="bold" size={18} />
+              </ActionIcon>
+            </motion.div>
+            {isAdmin && (
+              <Tooltip label="Admin Dashboard">
+                <motion.div whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}>
+                  <ActionIcon
+                    variant="light"
+                    color="brand"
+                    onClick={() => {
+                        navigate("/admin");
+                    }}>
+                    <Shield weight="bold" size={18} />
+                  </ActionIcon>
+                </motion.div>
+              </Tooltip>
+            )}
+            <Tooltip label="Sign out">
+              <motion.div whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}>
+                <ActionIcon
+                  variant="light"
+                  color="red"
+                  onClick={() => dispatch(logout())}>
+                  <SignOut weight="bold" size={18} />
+                </ActionIcon>
+              </motion.div>
+            </Tooltip>
           </Group>
         </Group>
       </Navbar.Section>

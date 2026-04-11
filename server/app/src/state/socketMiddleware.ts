@@ -32,36 +32,36 @@ import { displayNotification, downloadFile } from "./util";
 // Handles send_message actions by sending to socket.
 export const websocketConn =
   (wsUrl: string): Middleware =>
-  ({ dispatch, getState }: MiddlewareAPI<AppDispatch, RootState>) => {
-    const socket = new WebSocket(wsUrl);
+    ({ dispatch, getState }: MiddlewareAPI<AppDispatch, RootState>) => {
+      const socket = new WebSocket(wsUrl);
 
-    socket.onopen = () => onOpen(dispatch);
-    socket.onclose = () => onClose(dispatch);
-    socket.onmessage = (message) => route(dispatch, message);
-    socket.onerror = (event) =>
-      displayNotification({
-        appearance: NotificationType.DANGER,
-        title: "Unable to connect to server.",
-        timestamp: new Date().getTime()
-      });
+      socket.onopen = () => onOpen(dispatch);
+      socket.onclose = () => onClose(dispatch);
+      socket.onmessage = (message) => route(dispatch, message);
+      socket.onerror = (event) =>
+        displayNotification({
+          appearance: NotificationType.DANGER,
+          title: "Unable to connect to server.",
+          timestamp: new Date().getTime()
+        });
 
-    return (next: Dispatch<AnyAction>) => (action: PayloadAction<any>) => {
-      // Send Message action? Send data to the socket.
-      if (sendMessage.match(action)) {
-        if (socket.readyState === socket.OPEN) {
-          socket.send(action.payload.message);
-        } else {
-          displayNotification({
-            appearance: NotificationType.WARNING,
-            title: "Server connection closed. Reload page.",
-            timestamp: new Date().getTime()
-          });
+      return (next: Dispatch<AnyAction>) => (action: PayloadAction<any>) => {
+        // Send Message action? Send data to the socket.
+        if (sendMessage.match(action)) {
+          if (socket.readyState === socket.OPEN) {
+            socket.send(action.payload.message);
+          } else {
+            displayNotification({
+              appearance: NotificationType.WARNING,
+              title: "Server connection closed. Reload page.",
+              timestamp: new Date().getTime()
+            });
+          }
         }
-      }
 
-      return next(action);
+        return next(action);
+      };
     };
-  };
 
 const onOpen = (dispatch: AppDispatch): void => {
   console.log("WebSocket connected.");
@@ -75,42 +75,38 @@ const onClose = (dispatch: AppDispatch): void => {
 };
 
 const route = (dispatch: AppDispatch, msg: MessageEvent<any>): void => {
-  const getNotif = (): Notification => {
-    let response = JSON.parse(msg.data) as Response;
-    const timestamp = new Date().getTime();
-    const notification: Notification = {
-      ...response,
-      timestamp
-    };
-
-    switch (response.type) {
-      case MessageType.STATUS:
-        return notification;
-      case MessageType.CONNECT:
-        dispatch(setUsername((response as ConnectionResponse).name));
-        return notification;
-      case MessageType.SEARCH:
-        dispatch(setSearchResults(response as SearchResponse));
-        return notification;
-      case MessageType.DOWNLOAD:
-        downloadFile((response as DownloadResponse)?.downloadPath);
-        dispatch(openbooksApi.util.invalidateTags(["books"]));
-        dispatch(removeInFlightDownload());
-        return notification;
-      case MessageType.RATELIMIT:
-        dispatch(deleteHistoryItem());
-        return notification;
-      default:
-        console.error(response);
-        return {
-          appearance: NotificationType.DANGER,
-          title: "Unknown message type. See console.",
-          timestamp
-        };
-    }
+  const response = JSON.parse(msg.data) as Response;
+  const timestamp = new Date().getTime();
+  const notification: Notification = {
+    ...response,
+    timestamp
   };
 
-  const notif = getNotif();
-  dispatch(addNotification(notif));
-  displayNotification(notif);
+  let shouldShowToast = true;
+
+  switch (response.type) {
+    case MessageType.CONNECT:
+      dispatch(setUsername((response as ConnectionResponse).name));
+      break;
+    case MessageType.SEARCH:
+      dispatch(setSearchResults(response as SearchResponse));
+      break;
+    case MessageType.DOWNLOAD:
+      downloadFile((response as DownloadResponse)?.downloadPath);
+      dispatch(openbooksApi.util.invalidateTags(["books"]));
+      dispatch(removeInFlightDownload());
+      break;
+    case MessageType.RATELIMIT:
+      dispatch(deleteHistoryItem());
+      break;
+    case MessageType.CONSOLE_DATA:
+      dispatch({ type: "state/add_console_log", payload: response });
+      shouldShowToast = false;
+      break;
+  }
+
+  if (shouldShowToast && response.title) {
+    dispatch(addNotification(notification));
+    displayNotification(notification);
+  }
 };

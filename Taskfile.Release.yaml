@@ -28,3 +28,13 @@ tasks:
     dir: cmd/openbooks
     cmds:
       - go build -tags webviews
+
+  docker-build:
+    desc: Build the OpenBooks Docker image for multiple platforms.
+    cmds:
+      - docker buildx build --platform linux/amd64,linux/arm64 -t donbt2/openbooks:latest .
+
+  docker-push:
+    desc: Build and Push the OpenBooks Docker image for multiple platforms.
+    cmds:
+      - docker buildx build --platform linux/amd64,linux/arm64 -t donbt2/openbooks:latest --push .

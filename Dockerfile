@@ -1,8 +1,7 @@
 # STAGE 1: Build the React Frontend
 FROM node:18-alpine AS frontend-builder
-WORKDIR /app
-COPY server/app/package*.json ./server/app/
-WORKDIR /app/server/app
+WORKDIR /app/frontend
+COPY server/app/package*.json ./
 RUN npm install
 COPY server/app/ .
 RUN npm run build
@@ -14,7 +13,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 # Copy the built frontend from Stage 1 into the Go source tree for embedding
-COPY --from=frontend-builder /app/server/app/dist ./server/app/dist
+COPY --from=frontend-builder /app/frontend/dist ./server/app/dist
 WORKDIR /app/cmd/openbooks
 RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o openbooks .
 

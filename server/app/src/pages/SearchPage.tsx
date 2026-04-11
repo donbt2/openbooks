@@ -19,7 +19,7 @@ import BookTable from "../components/tables/BookTable";
 import ErrorTable from "../components/tables/ErrorTable";
 import { MessageType } from "../state/messages";
 import { sendMessage, sendSearch, toggleSidebar } from "../state/stateSlice";
-import { useAppDispatch, useAppSelector } from "../state/store";
+import { RootState, useAppDispatch, useAppSelector } from "../state/store";
 
 const useStyles = createStyles(
   (theme, { errorMode }: { errorMode: boolean }) => ({
@@ -61,9 +61,9 @@ const useStyles = createStyles(
 
 export default function SearchPage() {
   const dispatch = useAppDispatch();
-  const activeItem = useAppSelector((store) => store.state.activeItem);
-  const opened = useAppSelector((store) => store.state.isSidebarOpen);
-  const isAdmin = useAppSelector((store) => store.auth.isAdmin);
+  const activeItem = useAppSelector((store: RootState) => store.state.activeItem);
+  const opened = useAppSelector((store: RootState) => store.state.isSidebarOpen);
+  const isAdmin = useAppSelector((store: RootState) => store.auth.isAdmin);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [showErrors, setShowErrors] = useState(false);

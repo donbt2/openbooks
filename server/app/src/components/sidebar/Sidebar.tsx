@@ -26,7 +26,7 @@ import { useNavigate } from "react-router-dom";
 import { logout } from "../../state/authSlice";
 import { toggleDrawer } from "../../state/notificationSlice";
 import { toggleSidebar } from "../../state/stateSlice";
-import { useAppDispatch, useAppSelector } from "../../state/store";
+import { RootState, useAppDispatch, useAppSelector } from "../../state/store";
 import History from "./History";
 import Library from "./Library";
 
@@ -64,11 +64,11 @@ export default function Sidebar() {
   const navigate = useNavigate();
 
   const dispatch = useAppDispatch();
-  const connected = useAppSelector((store) => store.state.isConnected);
-  const username = useAppSelector((store) => store.state.username);
-  const authUser = useAppSelector((store) => store.auth.user);
-  const isAdmin = useAppSelector((store) => store.auth.isAdmin);
-  const opened = useAppSelector((store) => store.state.isSidebarOpen);
+  const connected = useAppSelector((store: RootState) => store.state.isConnected);
+  const username = useAppSelector((store: RootState) => store.state.username);
+  const authUser = useAppSelector((store: RootState) => store.auth.user);
+  const isAdmin = useAppSelector((store: RootState) => store.auth.isAdmin);
+  const opened = useAppSelector((store: RootState) => store.state.isSidebarOpen);
 
   const [index, setIndex] = useLocalStorage<"books" | "history">({
     key: "sidebar-state",

@@ -1,16 +1,17 @@
 import {
   Button,
-  Card,
   Center,
-  Container,
+  createStyles,
   Group,
   List,
+  Paper,
   PasswordInput,
   Stack,
   Text,
   ThemeIcon,
   Title,
   Transition,
+  Box,
 } from "@mantine/core";
 import { showNotification } from "@mantine/notifications";
 import { 
@@ -19,13 +20,94 @@ import {
   X, 
   Password, 
   Fingerprint, 
-  RocketLaunch 
+  RocketLaunch,
+  CircleWavyCheck
 } from "phosphor-react";
 import { useState, useEffect } from "react";
 import { register } from "../state/authSlice";
 import { useAppDispatch } from "../state/store";
 
+const useStyles = createStyles((theme) => ({
+  wrapper: {
+    minHeight: "100vh",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    background:
+      theme.colorScheme === "dark"
+        ? `linear-gradient(135deg, ${theme.colors.dark[8]} 0%, ${theme.colors.dark[9]} 50%, ${theme.colors.brand[9]} 100%)`
+        : `linear-gradient(135deg, ${theme.colors.brand[0]} 0%, ${theme.colors.gray[0]} 50%, ${theme.colors.brand[1]} 100%)`,
+    padding: theme.spacing.md,
+  },
+  card: {
+    width: "100%",
+    maxWidth: 450,
+    borderRadius: theme.radius.lg,
+    overflow: "hidden",
+    boxShadow:
+      theme.colorScheme === "dark"
+        ? "0 20px 60px rgba(0, 0, 0, 0.5)"
+        : "0 20px 60px rgba(0, 0, 0, 0.08)",
+    border:
+      theme.colorScheme === "dark"
+        ? `1px solid ${theme.colors.dark[5]}`
+        : `1px solid ${theme.colors.gray[2]}`,
+    backgroundColor: theme.colorScheme === "dark" ? theme.colors.dark[7] : theme.white,
+  },
+  header: {
+    background:
+      theme.colorScheme === "dark"
+        ? `linear-gradient(135deg, ${theme.colors.brand[8]} 0%, ${theme.colors.brand[9]} 100%)`
+        : `linear-gradient(135deg, ${theme.colors.brand[5]} 0%, ${theme.colors.brand[7]} 100%)`,
+    padding: `${theme.spacing.xl * 1.5}px ${theme.spacing.xl}px`,
+    textAlign: "center" as const,
+  },
+  headerTitle: {
+    color: theme.white,
+    fontWeight: 800,
+    fontSize: 28,
+    letterSpacing: -1,
+  },
+  headerSubtitle: {
+    color: theme.fn.rgba(theme.white, 0.8),
+    fontSize: theme.fontSizes.sm,
+    marginTop: 4,
+    fontWeight: 500,
+  },
+  body: {
+    padding: theme.spacing.xl,
+  },
+  requirementItem: {
+    fontSize: theme.fontSizes.xs,
+    color: theme.colorScheme === "dark" ? theme.colors.dark[2] : theme.colors.gray[6],
+    fontWeight: 500,
+    transition: "color 200ms ease",
+  },
+  requirementMet: {
+    color: theme.colorScheme === "dark" ? theme.white : theme.colors.dark[8],
+  },
+  submitButton: {
+    height: 48,
+    fontWeight: 600,
+    fontSize: theme.fontSizes.md,
+    letterSpacing: 0.3,
+    transition: "all 150ms ease",
+    background: `linear-gradient(45deg, ${theme.colors.brand[6]} 0%, ${theme.colors.brand[4]} 100%)`,
+    "&:not(:disabled):hover": {
+      transform: "translateY(-1px)",
+      boxShadow: "0 8px 20px rgba(51, 102, 255, 0.35)",
+    },
+  },
+  usernameBadge: {
+    backgroundColor: theme.colorScheme === "dark" ? theme.colors.dark[6] : theme.colors.gray[0],
+    padding: `8px 12px`,
+    borderRadius: theme.radius.md,
+    border: `1px solid ${theme.colorScheme === "dark" ? theme.colors.dark[4] : theme.colors.gray[2]}`,
+  }
+}));
+
 export default function SetupPage() {
+  const { classes, theme } = useStyles();
   const dispatch = useAppDispatch();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -35,11 +117,11 @@ export default function SetupPage() {
   useEffect(() => setMounted(true), []);
 
   const requirements = [
-    { re: /.{10,}/, label: "At least 10 characters" },
-    { re: /[0-9]/, label: "Includes at least one number" },
-    { re: /[a-z]/, label: "Includes at least one lowercase letter" },
-    { re: /[A-Z]/, label: "Includes at least one uppercase letter" },
-    { re: /[!@#$%^&*()_+\-=[\]{}|;':",./<>?]/, label: "Includes at least one symbol" },
+    { re: /.{10,}/, label: "10+ characters" },
+    { re: /[0-9]/, label: "Includes a number" },
+    { re: /[a-z]/, label: "Includes a lowercase" },
+    { re: /[A-Z]/, label: "Includes an uppercase" },
+    { re: /[!@#$%^&*()_+\-=[\]{}|;':",./<>?]/, label: "Includes a symbol" },
   ];
 
   const checks = requirements.map((req) => ({
@@ -47,7 +129,8 @@ export default function SetupPage() {
     label: req.label,
   }));
 
-  const allMet = checks.every((c) => c.met) && password === confirmPassword && password !== "";
+  const passwordsMatch = confirmPassword !== "" && password === confirmPassword;
+  const allMet = checks.every((c) => c.met) && passwordsMatch;
 
   const handleSetup = async () => {
     setLoading(true);
@@ -55,18 +138,18 @@ export default function SetupPage() {
       const result = await dispatch(register({ username: "admin", password }));
       if (register.fulfilled.match(result)) {
         showNotification({
-          title: "System Initialized",
-          message: "Admin account created successfully. Welcome to OpenBooks!",
+          title: "Setup Complete",
+          message: "The administrator account has been successfully created.",
           color: "green",
-          icon: <RocketLaunch size={18} weight="bold" />,
+          icon: <CircleWavyCheck size={18} weight="bold" />,
         });
-        // App.tsx uses checkAuth which will now see initialized=true
         window.location.reload();
       } else {
         showNotification({
-          title: "Setup Failed",
-          message: (result.payload as string) || "An error occurred",
+          title: "Registration Error",
+          message: (result.payload as string) || "Failed to create administrator account",
           color: "red",
+          icon: <X size={18} weight="bold" />,
         });
       }
     } finally {
@@ -75,110 +158,99 @@ export default function SetupPage() {
   };
 
   return (
-    <Transition mounted={mounted} transition="fade" duration={800} timingFunction="ease">
+    <Transition mounted={mounted} transition="fade" duration={600} timingFunction="ease">
       {(styles) => (
-        <div style={{ 
-          ...styles,
-          minHeight: "100vh", 
-          background: "linear-gradient(45deg, #001351 0%, #000621 100%)",
-          display: "flex",
-          alignItems: "center"
-        }}>
-          <Container size="xs">
-            <Stack spacing="xl">
-              <Center>
-                <Stack spacing={0} align="center">
-                  <ShieldCheck size={64} color="#4c79ff" weight="duotone" />
-                  <Title order={1} color="white" sx={{ letterSpacing: -1 }}>
-                    Setup Wizard
-                  </Title>
-                  <Text color="dimmed" size="sm">
-                    Initialize your OpenBooks instance
-                  </Text>
-                </Stack>
+        <Box className={classes.wrapper} style={styles}>
+          <Paper className={classes.card}>
+            <div className={classes.header}>
+              <Center mb="md">
+                <ShieldCheck size={56} weight="duotone" color="white" />
               </Center>
+              <Text className={classes.headerTitle}>Welcome Creator</Text>
+              <Text className={classes.headerSubtitle}>
+                Initialize your secure administrator account
+              </Text>
+            </div>
 
-              <Card shadow="xl" p="xl" radius="lg" withBorder sx={(theme) => ({
-                backgroundColor: theme.fn.rgba(theme.colors.dark[7], 0.8),
-                backdropFilter: "blur(16px)",
-                borderColor: theme.colors.dark[4],
-              })}>
-                <Stack spacing="lg">
-                  <Stack spacing={4}>
-                    <Text size="sm" weight={600} color="dimmed">Username</Text>
-                    <Card p="xs" withBorder sx={(theme) => ({ backgroundColor: theme.colors.dark[6] })}>
-                      <Group spacing="xs">
-                        <Fingerprint size={18} color="#aaa" />
-                        <Text weight={700} color="white">admin</Text>
-                      </Group>
-                    </Card>
-                    <Text size="xs" color="dimmed">The primary administrator account is fixed to 'admin'.</Text>
-                  </Stack>
+            <div className={classes.body}>
+              <Stack spacing="xl">
+                <Stack spacing={8}>
+                  <Text size="xs" weight={700} color="dimmed" transform="uppercase" sx={{ letterSpacing: 0.5 }}>
+                    Primary Administrator
+                  </Text>
+                  <Group className={classes.usernameBadge} spacing="xs">
+                    <Fingerprint size={18} color={theme.colors.brand[5]} weight="bold" />
+                    <Text weight={700} size="sm">admin</Text>
+                    <Text size="xs" color="dimmed" sx={{ marginLeft: "auto" }}>Locked</Text>
+                  </Group>
+                </Stack>
 
+                <Stack spacing="md">
                   <PasswordInput
-                    label="Admin Password"
-                    placeholder="Create a strong password"
+                    label="Set Password"
+                    placeholder="Enter complex password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     icon={<Password size={16} />}
                     size="md"
+                    radius="md"
                     required
                   />
 
                   <PasswordInput
-                    label="Confirm Password"
-                    placeholder="Repeat your password"
+                    label="Verify Password"
+                    placeholder="Confirm password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     icon={<Password size={16} />}
                     size="md"
-                    error={confirmPassword !== "" && password !== confirmPassword ? "Passwords do not match" : null}
+                    radius="md"
+                    error={confirmPassword !== "" && !passwordsMatch ? "Passwords must match" : null}
                     required
                   />
-
-                  <Stack spacing="xs">
-                    <Text size="xs" weight={700} color="dimmed" transform="uppercase">Requirements</Text>
-                    <List center spacing="xs" size="xs">
-                      {checks.map((check, i) => (
-                        <List.Item
-                          key={i}
-                          icon={
-                            <ThemeIcon color={check.met ? "green" : "gray"} size={16} radius="xl" variant="light">
-                              {check.met ? <Check size={10} weight="bold" /> : <X size={10} weight="bold" />}
-                            </ThemeIcon>
-                          }
-                          sx={{ color: check.met ? "#fff" : "#888" }}
-                        >
-                          {check.label}
-                        </List.Item>
-                      ) )}
-                    </List>
-                  </Stack>
-
-                  <Button
-                    fullWidth
-                    size="md"
-                    radius="md"
-                    color="brand"
-                    onClick={handleSetup}
-                    disabled={!allMet}
-                    loading={loading}
-                    leftIcon={<RocketLaunch size={18} weight="bold" />}
-                    sx={{
-                      background: "linear-gradient(45deg, #4c79ff 0%, #3366ff 100%)",
-                      boxShadow: allMet ? "0 4px 15px rgba(51, 102, 255, 0.4)" : "none",
-                      "&:not(:disabled):hover": {
-                        transform: "translateY(-1px)",
-                      }
-                    }}
-                  >
-                    Finish Setup
-                  </Button>
                 </Stack>
-              </Card>
-            </Stack>
-          </Container>
-        </div>
+
+                <Stack spacing={10}>
+                  <Text size="xs" weight={700} color="dimmed" transform="uppercase" sx={{ letterSpacing: 0.5 }}>
+                    Security Shield
+                  </Text>
+                  <Group spacing={8} grow>
+                    {checks.map((check, i) => (
+                      <Group key={i} spacing={4} noWrap className={`${classes.requirementItem} ${check.met ? classes.requirementMet : ""}`}>
+                        <ThemeIcon color={check.met ? "green" : "gray"} size={14} radius="xl" variant="light">
+                          {check.met ? <Check size={8} weight="bold" /> : <X size={8} weight="bold" />}
+                        </ThemeIcon>
+                        <Text inherit>{check.label}</Text>
+                      </Group>
+                    ))}
+                    <Group spacing={4} noWrap className={`${classes.requirementItem} ${passwordsMatch ? classes.requirementMet : ""}`}>
+                        <ThemeIcon color={passwordsMatch ? "green" : "gray"} size={14} radius="xl" variant="light">
+                          {passwordsMatch ? <Check size={8} weight="bold" /> : <X size={8} weight="bold" />}
+                        </ThemeIcon>
+                        <Text inherit>Match</Text>
+                      </Group>
+                  </Group>
+                </Stack>
+
+                <Button
+                  className={classes.submitButton}
+                  fullWidth
+                  radius="md"
+                  onClick={handleSetup}
+                  disabled={!allMet}
+                  loading={loading}
+                  leftIcon={<RocketLaunch size={20} weight="bold" />}
+                >
+                  Complete Initialization
+                </Button>
+                
+                <Text size="xs" color="dimmed" align="center" px="md">
+                  This setup wizard will only appear once to secure the system.
+                </Text>
+              </Stack>
+            </div>
+          </Paper>
+        </Box>
       )}
     </Transition>
   );

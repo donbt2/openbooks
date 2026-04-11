@@ -1,257 +1,185 @@
 import {
-  ActionIcon,
   Button,
+  Card,
   Center,
-  createStyles,
+  Container,
   Group,
-  Image,
-  MediaQuery,
+  List,
+  PasswordInput,
   Stack,
-  TextInput,
+  Text,
+  ThemeIcon,
   Title,
-  Tooltip
+  Transition,
 } from "@mantine/core";
-import { MagnifyingGlass, Sidebar, Warning, BookBookmark, Hash, Shield } from "phosphor-react";
-import { FormEvent, useEffect, useMemo, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import image from "../assets/reading.svg";
-import BookTable from "../components/tables/BookTable";
-import ErrorTable from "../components/tables/ErrorTable";
-import { MessageType } from "../state/messages";
-import { sendMessage, sendSearch, toggleSidebar } from "../state/stateSlice";
-import { RootState, useAppDispatch, useAppSelector } from "../state/store";
+import { showNotification } from "@mantine/notifications";
+import { 
+  Check, 
+  ShieldCheck, 
+  X, 
+  Password, 
+  Fingerprint, 
+  RocketLaunch 
+} from "phosphor-react";
+import { useState, useEffect } from "react";
+import { register } from "../state/authSlice";
+import { useAppDispatch } from "../state/store";
 
-const useStyles = createStyles(
-  (theme, { errorMode }: { errorMode: boolean }) => ({
-    stack: {
-      minWidth: "100%",
-      margin: theme.spacing.xl,
-      position: "relative",
-      zIndex: 1,
-    },
-    wFull: {
-      width: "100%"
-    },
-    errorToggle: {
-      "alignSelf": "start",
-      "height": "24px",
-      "marginBottom": theme.spacing.xs,
-      "fontWeight": 500,
-      "color":
-        theme.colorScheme === "dark"
-          ? errorMode
-            ? theme.colors.dark[8]
-            : theme.colors.dark[2]
-          : errorMode
-            ? theme.colors.white
-            : theme.colors.dark[3],
-      "&:hover": {
-        backgroundColor:
-          theme.colorScheme === "dark"
-            ? errorMode
-              ? theme.colors.brand[3]
-              : theme.colors.dark[7]
-            : errorMode
-              ? theme.colors.brand[5]
-              : theme.colors.gray[1]
-      }
-    }
-  })
-);
-
-export default function SearchPage() {
+export default function SetupPage() {
   const dispatch = useAppDispatch();
-  const activeItem = useAppSelector((store: RootState) => store.state.activeItem);
-  const opened = useAppSelector((store: RootState) => store.state.isSidebarOpen);
-  const isAdmin = useAppSelector((store: RootState) => store.auth.isAdmin);
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [mounted, setMounted] = useState(false);
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const [showErrors, setShowErrors] = useState(false);
+  useEffect(() => setMounted(true), []);
 
-  const hasErrors = (activeItem?.errors ?? []).length > 0;
-  const errorMode = showErrors && activeItem;
-  const validInput = errorMode
-    ? searchQuery.startsWith("!")
-    : searchQuery !== "";
+  const requirements = [
+    { re: /.{10,}/, label: "At least 10 characters" },
+    { re: /[0-9]/, label: "Includes at least one number" },
+    { re: /[a-z]/, label: "Includes at least one lowercase letter" },
+    { re: /[A-Z]/, label: "Includes at least one uppercase letter" },
+    { re: /[!@#$%^&*()_+\-=[\]{}|;':",./<>?]/, label: "Includes at least one symbol" },
+  ];
 
-  const { classes, theme } = useStyles({ errorMode: !!errorMode });
+  const checks = requirements.map((req) => ({
+    met: req.re.test(password),
+    label: req.label,
+  }));
 
-  useEffect(() => {
-    setShowErrors(false);
-  }, [activeItem]);
+  const allMet = checks.every((c) => c.met) && password === confirmPassword && password !== "";
 
-  const searchHandler = (event: FormEvent) => {
-    event.preventDefault();
-
-    if (errorMode) {
-      dispatch(
-        sendMessage({
-          type: MessageType.DOWNLOAD,
-          payload: { book: searchQuery }
-        })
-      );
-    } else {
-      dispatch(sendSearch(searchQuery));
+  const handleSetup = async () => {
+    setLoading(true);
+    try {
+      const result = await dispatch(register({ username: "admin", password }));
+      if (register.fulfilled.match(result)) {
+        showNotification({
+          title: "System Initialized",
+          message: "Admin account created successfully. Welcome to OpenBooks!",
+          color: "green",
+          icon: <RocketLaunch size={18} weight="bold" />,
+        });
+        // App.tsx uses checkAuth which will now see initialized=true
+        window.location.reload();
+      } else {
+        showNotification({
+          title: "Setup Failed",
+          message: (result.payload as string) || "An error occurred",
+          color: "red",
+        });
+      }
+    } finally {
+      setLoading(false);
     }
-
-    setSearchQuery("");
   };
 
-  const bookTable = useMemo(
-    () => <BookTable books={activeItem?.results ?? []} />,
-    [activeItem?.results]
-  );
-
-  const errorTable = useMemo(
-    () => (
-      <ErrorTable
-        errors={activeItem?.errors ?? []}
-        setSearchQuery={setSearchQuery}
-      />
-    ),
-    [activeItem?.errors]
-  );
-
   return (
-    <Stack
-      spacing={0}
-      align="center"
-      sx={(theme) => ({ width: "100%", margin: theme.spacing.xl })}>
-      <form className={classes.wFull} onSubmit={(e) => searchHandler(e)}>
-        <Group
-          noWrap
-          spacing="md"
-          sx={(theme) => ({ marginBottom: theme.spacing.md })}>
-          {!opened && (
-            <ActionIcon size="lg" onClick={() => dispatch(toggleSidebar())}>
-              <Sidebar weight="bold" size={20}></Sidebar>
-            </ActionIcon>
-          )}
-          <TextInput
-            className={classes.wFull}
-            variant="filled"
-            disabled={activeItem !== null && !activeItem.results}
-            value={searchQuery}
-            onChange={(e: any) => setSearchQuery(e.target.value)}
-            placeholder={
-              errorMode ? "Download a book manually." : "Search for a book."
-            }
-            radius="md"
-            type="search"
-            size="md"
-            icon={<MagnifyingGlass weight="bold" size={20} />}
-            required
-            styles={(theme) => ({
-              input: {
-                transition: "all 0.2s ease",
-                "&:focus-within": {
-                  boxShadow: theme.shadows.md,
-                  border: `1px solid ${theme.colors.brand[5]}`,
-                },
-              },
-            })}
-          />
+    <Transition mounted={mounted} transition="fade" duration={800} timingFunction="ease">
+      {(styles) => (
+        <div style={{ 
+          ...styles,
+          minHeight: "100vh", 
+          background: "linear-gradient(45deg, #001351 0%, #000621 100%)",
+          display: "flex",
+          alignItems: "center"
+        }}>
+          <Container size="xs">
+            <Stack spacing="xl">
+              <Center>
+                <Stack spacing={0} align="center">
+                  <ShieldCheck size={64} color="#4c79ff" weight="duotone" />
+                  <Title order={1} color="white" sx={{ letterSpacing: -1 }}>
+                    Setup Wizard
+                  </Title>
+                  <Text color="dimmed" size="sm">
+                    Initialize your OpenBooks instance
+                  </Text>
+                </Stack>
+              </Center>
 
-          <Button
-            type="submit"
-            size="md"
-            disabled={!validInput}
-            radius="md"
-            variant={validInput ? "gradient" : "default"}
-            gradient={{ from: "brand.5", to: "brand.7" }}
-            sx={{
-              transition: "transform 150ms ease, box-shadow 150ms ease",
-              "&:hover": validInput ? {
-                transform: "translateY(-1px)",
-                boxShadow: "0 6px 12px rgba(51, 102, 255, 0.25)"
-              } : {}
-            }}>
-            {errorMode ? "Download" : "Search"}
-          </Button>
+              <Card shadow="xl" p="xl" radius="lg" withBorder sx={(theme) => ({
+                backgroundColor: theme.fn.rgba(theme.colors.dark[7], 0.8),
+                backdropFilter: "blur(16px)",
+                borderColor: theme.colors.dark[4],
+              })}>
+                <Stack spacing="lg">
+                  <Stack spacing={4}>
+                    <Text size="sm" weight={600} color="dimmed">Username</Text>
+                    <Card p="xs" withBorder sx={(theme) => ({ backgroundColor: theme.colors.dark[6] })}>
+                      <Group spacing="xs">
+                        <Fingerprint size={18} color="#aaa" />
+                        <Text weight={700} color="white">admin</Text>
+                      </Group>
+                    </Card>
+                    <Text size="xs" color="dimmed">The primary administrator account is fixed to 'admin'.</Text>
+                  </Stack>
 
-          {isAdmin && (
-            <Tooltip label="Admin Dashboard">
-              <ActionIcon
-                size="lg"
-                variant="light"
-                color="brand"
-                onClick={() => { window.location.hash = "#/admin"; }}>
-                <Shield weight="bold" size={20} />
-              </ActionIcon>
-            </Tooltip>
-          )}
-        </Group>
-      </form>
-
-      {hasErrors && (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.2 }}>
-          <Button
-            className={classes.errorToggle}
-            variant={errorMode ? "filled" : "subtle"}
-            onClick={() => setShowErrors((show) => !show)}
-            leftIcon={<Warning size={18} />}
-            size="xs"
-            color="red">
-            {activeItem?.errors?.length} Parsing{" "}
-            {activeItem?.errors?.length === 1 ? "Error" : "Errors"}
-          </Button>
-        </motion.div>
-      )}
-
-      <AnimatePresence mode="wait">
-        {!activeItem ? (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, ease: "easeOut" }}
-            style={{ width: "100%", height: "100%" }}>
-            <Center style={{ height: "100%", width: "100%" }}>
-              <Stack align="center" mt="xl">
-                <Title weight={600} align="center" order={2} sx={(theme) => ({
-                  color: theme.colorScheme === "dark" ? theme.colors.dark[1] : theme.colors.gray[7],
-                  marginBottom: theme.spacing.lg
-                })}>
-                  What would you like to read today?
-                </Title>
-                <MediaQuery smallerThan="md" styles={{ display: "none" }}>
-                  <motion.div
-                    whileHover={{ scale: 1.02 }}
-                    transition={{ type: "spring", stiffness: 300 }}>
-                    <Image
-                      width={450}
-                      fit="contain"
-                      src={image}
-                      alt="person reading"
-                      style={{ filter: "drop-shadow(0 20px 30px rgba(0,0,0,0.15))" }}
-                    />
-                  </motion.div>
-                </MediaQuery>
-                <MediaQuery largerThan="md" styles={{ display: "none" }}>
-                  <Image
-                    width={250}
-                    fit="contain"
-                    src={image}
-                    alt="person reading"
+                  <PasswordInput
+                    label="Admin Password"
+                    placeholder="Create a strong password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    icon={<Password size={16} />}
+                    size="md"
+                    required
                   />
-                </MediaQuery>
-              </Stack>
-            </Center>
-          </motion.div>
-        ) : (
-          <motion.div
-            key="results"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.3 }}
-            style={{ width: "100%", flex: 1, display: "flex", flexDirection: "column" }}>
-            {errorMode ? errorTable : bookTable}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </Stack>
+
+                  <PasswordInput
+                    label="Confirm Password"
+                    placeholder="Repeat your password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    icon={<Password size={16} />}
+                    size="md"
+                    error={confirmPassword !== "" && password !== confirmPassword ? "Passwords do not match" : null}
+                    required
+                  />
+
+                  <Stack spacing="xs">
+                    <Text size="xs" weight={700} color="dimmed" transform="uppercase">Requirements</Text>
+                    <List center spacing="xs" size="xs">
+                      {checks.map((check, i) => (
+                        <List.Item
+                          key={i}
+                          icon={
+                            <ThemeIcon color={check.met ? "green" : "gray"} size={16} radius="xl" variant="light">
+                              {check.met ? <Check size={10} weight="bold" /> : <X size={10} weight="bold" />}
+                            </ThemeIcon>
+                          }
+                          sx={{ color: check.met ? "#fff" : "#888" }}
+                        >
+                          {check.label}
+                        </List.Item>
+                      ) )}
+                    </List>
+                  </Stack>
+
+                  <Button
+                    fullWidth
+                    size="md"
+                    radius="md"
+                    color="brand"
+                    onClick={handleSetup}
+                    disabled={!allMet}
+                    loading={loading}
+                    leftIcon={<RocketLaunch size={18} weight="bold" />}
+                    sx={{
+                      background: "linear-gradient(45deg, #4c79ff 0%, #3366ff 100%)",
+                      boxShadow: allMet ? "0 4px 15px rgba(51, 102, 255, 0.4)" : "none",
+                      "&:not(:disabled):hover": {
+                        transform: "translateY(-1px)",
+                      }
+                    }}
+                  >
+                    Finish Setup
+                  </Button>
+                </Stack>
+              </Card>
+            </Stack>
+          </Container>
+        </div>
+      )}
+    </Transition>
   );
 }

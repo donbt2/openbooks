@@ -1,13 +1,16 @@
-# start persist
-mock_server
+# Project Specifics
+data/
+openbooks_image.tar
+.DS_Store
+dist/
+node_modules/
 openbooks
-!openbooks/
-*.DS_Store
-**/dist
-.task/
-docs/venv/
-docs/site/
-# end persist
+server/app/dist/
+server/app/node_modules/
+
+# Environment
+.env
+.env.local
 
 
 # Created by https://www.gitignore.io/api/node,go

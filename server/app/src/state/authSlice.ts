@@ -8,6 +8,7 @@ interface AuthState {
   isLoading: boolean;
   error: string | null;
   isCheckingAuth: boolean;
+  isInitialized: boolean;
 }
 
 const initialState: AuthState = {
@@ -17,6 +18,7 @@ const initialState: AuthState = {
   isLoading: false,
   error: null,
   isCheckingAuth: true,
+  isInitialized: true,
 };
 
 const authApiUrl = (path: string): string => {
@@ -29,16 +31,28 @@ export const checkAuth = createAsyncThunk(
   "auth/checkAuth",
   async (_, { rejectWithValue }) => {
     try {
+      // 1. Check if the system is initialized
+      const statusRes = await fetch(authApiUrl("auth/status"));
+      const { initialized } = await statusRes.json();
+
+      // 2. Check if the user is authenticated
       const res = await fetch(authApiUrl("me"), {
         credentials: "include",
       });
+
       if (!res.ok) {
-        return rejectWithValue("Not authenticated");
+        return { authenticated: false, initialized };
       }
+
       const data = await res.json();
-      return { username: data.username, isAdmin: data.isAdmin };
+      return { 
+        authenticated: true, 
+        username: data.username, 
+        isAdmin: data.isAdmin,
+        initialized 
+      };
     } catch {
-      return rejectWithValue("Not authenticated");
+      return rejectWithValue("Network error");
     }
   }
 );
@@ -114,9 +128,11 @@ const authSlice = createSlice({
       state.isCheckingAuth = true;
     });
     builder.addCase(checkAuth.fulfilled, (state, action) => {
-      state.isAuthenticated = true;
-      state.user = action.payload.username;
-      state.isAdmin = action.payload.isAdmin;
+      const { authenticated, username, isAdmin, initialized } = action.payload as any;
+      state.isAuthenticated = authenticated;
+      state.user = username || null;
+      state.isAdmin = isAdmin || false;
+      state.isInitialized = initialized;
       state.isCheckingAuth = false;
     });
     builder.addCase(checkAuth.rejected, (state) => {

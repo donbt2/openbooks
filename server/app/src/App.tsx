@@ -23,6 +23,7 @@ import LoginPage from "./pages/LoginPage";
 import SearchPage from "./pages/SearchPage";
 import AdminPage from "./pages/AdminPage";
 import ConsolePage from "./pages/ConsolePage";
+import SetupPage from "./pages/SetupPage";
 import { checkAuth } from "./state/authSlice";
 import { RootState, useAppDispatch, useAppSelector } from "./state/store";
 import { useState } from "react";
@@ -46,7 +47,7 @@ const useStyles = createStyles(() => ({
 
 // Guard component for authenticated users
 function PrivateRoute({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, isCheckingAuth } = useAppSelector((s: RootState) => s.auth);
+  const { isAuthenticated, isCheckingAuth, isInitialized } = useAppSelector((s: RootState) => s.auth);
 
   if (isCheckingAuth) {
     return (
@@ -54,6 +55,10 @@ function PrivateRoute({ children }: { children: React.ReactNode }) {
         <Loader size="xl" color="brand" />
       </Center>
     );
+  }
+
+  if (!isInitialized) {
+    return <SetupPage />;
   }
 
   if (!isAuthenticated) {

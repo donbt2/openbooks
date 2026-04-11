@@ -1,17 +1,15 @@
-# This is a basic workflow to help you get started with Actions
+# Publish Image to Docker Hub and GHCR
 
-name: Publish Image to Docker Hub
+name: Publish to Docker Hub
 
-# Controls when the action will run. Triggers the workflow on push or pull request
-# events but only for the master branch
 on:
   workflow_dispatch:
   push:
     branches:
-      - master
-      - development
+      - main
     paths-ignore:
       - "docs/**"
+      - "README.md"
     tags:
       - "v*.*.*"
 
@@ -25,8 +23,8 @@ jobs:
         
       - name: Set Docker Platforms For Branch
         run: |
-          if [[ $GITHUB_REF == 'refs/heads/master' ]]; then
-              echo "DOCKER_PLATFORMS=linux/amd64,linux/arm64,linux/arm" >> "$GITHUB_ENV"
+          if [[ $GITHUB_REF == 'refs/heads/main' ]]; then
+              echo "DOCKER_PLATFORMS=linux/amd64,linux/arm64" >> "$GITHUB_ENV"
           else
               echo "DOCKER_PLATFORMS=linux/amd64" >> "$GITHUB_ENV"
           fi
@@ -35,19 +33,15 @@ jobs:
         id: meta
         uses: docker/metadata-action@v4
         with:
-          # list of Docker images to use as base name for tags
           images: |
-            evanbuss/openbooks
+            donbt2/openbooks
             ghcr.io/${{ github.repository }}
-          # generate Docker tags based on the following events/attributes
-          # 'latest' when push to master with tag
-          # 'edge' when push to development
-          # '1.1.1' when push version tag v1.1.1
           flavor: |
             latest=auto
           tags: |
             type=semver,pattern={{version}}
-            type=edge,branch=development
+            type=edge,branch=main
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v2
@@ -80,12 +74,3 @@ jobs:
           push: true
           labels: ${{ steps.meta.outputs.labels }}
           tags: ${{ steps.meta.outputs.tags }}
-
-      - name: Docker Hub Description
-        uses: peter-evans/dockerhub-description@v3
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
-          repository: evanbuss/openbooks
-          short-description: IRC Highway eBook Downloads
-          readme-filepath: ./docker.md

@@ -137,7 +137,7 @@ export default function SetupPage() {
                   />
 
                   <Stack spacing="xs">
-                    <Text size="xs" weight={700} color="dimmed" tt="uppercase">Requirements</Text>
+                    <Text size="xs" weight={700} color="dimmed" transform="uppercase">Requirements</Text>
                     <List center spacing="xs" size="xs">
                       {checks.map((check, i) => (
                         <List.Item

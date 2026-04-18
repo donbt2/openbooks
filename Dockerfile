@@ -33,6 +33,7 @@ EXPOSE 5228
 # Set default environment variables
 ENV PORT=5228
 ENV DATA_DIR=/app/data
+ENV RESET_USERS=false
 
 # Run OpenBooks in server mode, pointing to the persistent data volume
 ENTRYPOINT ["./openbooks", "server", "--dir", "/app/data", "--port", "5228"]

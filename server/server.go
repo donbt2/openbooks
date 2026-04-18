@@ -102,9 +102,9 @@ func Start(config Config) {
 	}
 
 	if config.ResetUsers {
-		server.log.Println("CLI: Resetting all users as requested.")
+		server.log.Println("CLI: Reset flag detected. Wiping user database for a fresh start.")
 		if err := userStore.Reset(); err != nil {
-			server.log.Printf("Failed to reset users: %v\n", err)
+			server.log.Printf("ERROR: Failed to reset users: %v\n", err)
 		}
 	}
 
@@ -112,12 +112,16 @@ func Start(config Config) {
 	
 	// First-boot initialization
 	if !userStore.HasUsers() {
-		server.log.Println("INIT: No users found. Initializing system with default administrator account.")
+		server.log.Println("INIT: Performing first-time system initialization.")
 		if err := userStore.CreateUser("admin", "defaultpassword"); err != nil {
 			server.log.Printf("INIT: Failed to create default admin account: %v\n", err)
 		} else {
-			server.log.Println("INIT: SUCCESS! Default admin created. Username: 'admin', Password: 'defaultpassword'.")
-			server.log.Println("INIT: IMPORTANT: Change the admin password in the dashboard as soon as possible!")
+			server.log.Println("----------------------------------------------------------------")
+			server.log.Println("INIT: SUCCESS! Default administrator account created.")
+			server.log.Println("INIT: Username: 'admin'")
+			server.log.Println("INIT: Password: 'defaultpassword'")
+			server.log.Println("INIT: IMPORTANT: Change this password in the dashboard immediately!")
+			server.log.Println("----------------------------------------------------------------")
 		}
 	}
 

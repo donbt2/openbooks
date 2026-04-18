@@ -42,6 +42,13 @@ var serverCmd = &cobra.Command{
 				serverConfig.Basepath = envPath
 			}
 		}
+
+		if !serverConfig.ResetUsers {
+			if envReset, present := os.LookupEnv("RESET_USERS"); present {
+				serverConfig.ResetUsers = (envReset == "true" || envReset == "1")
+			}
+		}
+
 		serverConfig.Basepath = sanitizePath(serverConfig.Basepath)
 	},
 	Run: func(cmd *cobra.Command, args []string) {

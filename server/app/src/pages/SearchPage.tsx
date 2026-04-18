@@ -1,184 +1,170 @@
 import {
-  Button,
-  Card,
+  ActionIcon,
+  Box,
   Center,
   Container,
+  createStyles,
   Group,
-  List,
-  PasswordInput,
+  Loader,
   Stack,
   Text,
-  ThemeIcon,
+  TextInput,
   Title,
   Transition,
 } from "@mantine/core";
-import { showNotification } from "@mantine/notifications";
-import { 
-  Check, 
-  ShieldCheck, 
-  X, 
-  Password, 
-  Fingerprint, 
-  RocketLaunch 
-} from "phosphor-react";
+import { useInputState } from "@mantine/hooks";
+import { MagnifyingGlass, Books } from "phosphor-react";
 import { useState, useEffect } from "react";
-import { register } from "../state/authSlice";
-import { useAppDispatch } from "../state/store";
+import BookTable from "../components/tables/BookTable";
+import { sendSearch } from "../state/stateSlice";
+import { RootState, useAppDispatch, useAppSelector } from "../state/store";
 
-export default function SetupPage() {
+const useStyles = createStyles((theme) => ({
+  wrapper: {
+    paddingTop: 80,
+    paddingBottom: 40,
+    width: "100%",
+  },
+  searchSection: {
+    marginBottom: 40,
+  },
+  searchBar: {
+    maxWidth: 600,
+    margin: "0 auto",
+    "& .mantine-TextInput-input": {
+      height: 54,
+      borderRadius: theme.radius.xl,
+      paddingLeft: 54,
+      paddingRight: 20,
+      fontSize: theme.fontSizes.md,
+      backgroundColor: theme.colorScheme === "dark" 
+        ? theme.fn.rgba(theme.colors.dark[6], 0.8) 
+        : theme.white,
+      border: `2px solid ${theme.colorScheme === "dark" ? theme.colors.dark[4] : theme.colors.gray[2]}`,
+      transition: "all 200ms ease",
+      "&:focus": {
+        borderColor: theme.colors.brand[5],
+        boxShadow: `0 0 0 4px ${theme.fn.rgba(theme.colors.brand[5], 0.1)}`,
+      },
+    },
+    "& .mantine-TextInput-icon": {
+      width: 54,
+    }
+  },
+  tableContainer: {
+    background: theme.colorScheme === "dark" 
+      ? theme.fn.rgba(theme.colors.dark[7], 0.3) 
+      : theme.fn.rgba(theme.white, 0.5),
+    backdropFilter: "blur(10px)",
+    borderRadius: theme.radius.lg,
+    border: `1px solid ${theme.colorScheme === "dark" ? theme.colors.dark[4] : theme.colors.gray[2]}`,
+    overflow: "hidden",
+    minHeight: 400,
+    display: "flex",
+    flexDirection: "column",
+  },
+  emptyState: {
+    flex: 1,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 80,
+    textAlign: "center",
+  }
+}));
+
+export default function SearchPage() {
+  const { classes, theme } = useStyles();
   const dispatch = useAppDispatch();
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [query, setQuery] = useInputState("");
+  const activeItem = useAppSelector((state: RootState) => state.state.activeItem);
+  const isConnected = useAppSelector((state: RootState) => state.state.isConnected);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => setMounted(true), []);
 
-  const requirements = [
-    { re: /.{10,}/, label: "At least 10 characters" },
-    { re: /[0-9]/, label: "Includes at least one number" },
-    { re: /[a-z]/, label: "Includes at least one lowercase letter" },
-    { re: /[A-Z]/, label: "Includes at least one uppercase letter" },
-    { re: /[!@#$%^&*()_+\-=[\]{}|;':",./<>?]/, label: "Includes at least one symbol" },
-  ];
-
-  const checks = requirements.map((req) => ({
-    met: req.re.test(password),
-    label: req.label,
-  }));
-
-  const allMet = checks.every((c) => c.met) && password === confirmPassword && password !== "";
-
-  const handleSetup = async () => {
-    setLoading(true);
-    try {
-      const result = await dispatch(register({ username: "admin", password }));
-      if (register.fulfilled.match(result)) {
-        showNotification({
-          title: "System Initialized",
-          message: "Admin account created successfully. Welcome to OpenBooks!",
-          color: "green",
-          icon: <RocketLaunch size={18} weight="bold" />,
-        });
-        // App.tsx uses checkAuth which will now see initialized=true
-        window.location.reload();
-      } else {
-        showNotification({
-          title: "Setup Failed",
-          message: (result.payload as string) || "An error occurred",
-          color: "red",
-        });
-      }
-    } finally {
-      setLoading(false);
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (query.trim() && isConnected) {
+      dispatch(sendSearch(query.trim()));
     }
   };
 
+  const books = activeItem?.results || [];
+  const isLoading = activeItem?.results === undefined && activeItem?.query !== undefined;
+
   return (
-    <Transition mounted={mounted} transition="fade" duration={800} timingFunction="ease">
+    <Transition mounted={mounted} transition="fade" duration={600}>
       {(styles) => (
-        <div style={{ 
-          ...styles,
-          minHeight: "100vh", 
-          background: "linear-gradient(45deg, #001351 0%, #000621 100%)",
-          display: "flex",
-          alignItems: "center"
-        }}>
-          <Container size="xs">
-            <Stack spacing="xl">
-              <Center>
-                <Stack spacing={0} align="center">
-                  <ShieldCheck size={64} color="#4c79ff" weight="duotone" />
-                  <Title order={1} color="white" sx={{ letterSpacing: -1 }}>
-                    Setup Wizard
+        <Box className={classes.wrapper} style={styles}>
+          <Container size="lg">
+            <Stack spacing={40}>
+              <div className={classes.searchSection}>
+                <Stack spacing="xs" align="center" mb="xl">
+                   <Title order={1} sx={{ fontSize: 42, letterSpacing: -1 }}>
+                    Search <Text component="span" color="brand" inherit>Books</Text>
                   </Title>
                   <Text color="dimmed" size="sm">
-                    Initialize your OpenBooks instance
+                    Search millions of eBooks on IRC Highway
                   </Text>
                 </Stack>
-              </Center>
 
-              <Card shadow="xl" p="xl" radius="lg" withBorder sx={(theme) => ({
-                backgroundColor: theme.fn.rgba(theme.colors.dark[7], 0.8),
-                backdropFilter: "blur(16px)",
-                borderColor: theme.colors.dark[4],
-              })}>
-                <Stack spacing="lg">
-                  <Stack spacing={4}>
-                    <Text size="sm" weight={600} color="dimmed">Username</Text>
-                    <Card p="xs" withBorder sx={(theme) => ({ backgroundColor: theme.colors.dark[6] })}>
-                      <Group spacing="xs">
-                        <Fingerprint size={18} color="#aaa" />
-                        <Text weight={700} color="white">admin</Text>
-                      </Group>
-                    </Card>
-                    <Text size="xs" color="dimmed">The primary administrator account is fixed to 'admin'.</Text>
-                  </Stack>
-
-                  <PasswordInput
-                    label="Admin Password"
-                    placeholder="Create a strong password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    icon={<Password size={16} />}
-                    size="md"
-                    required
+                <form onSubmit={handleSearch}>
+                  <TextInput
+                    className={classes.searchBar}
+                    placeholder="Search by title or author..."
+                    value={query}
+                    onChange={setQuery}
+                    icon={<MagnifyingGlass size={24} weight="bold" color={theme.colors.brand[5]} />}
+                    rightSection={
+                      <ActionIcon 
+                        size={38} 
+                        radius="xl" 
+                        variant="filled" 
+                        color="brand" 
+                        type="submit"
+                        disabled={!query.trim() || !isConnected}
+                        sx={{ marginRight: 8 }}
+                      >
+                        <MagnifyingGlass size={20} weight="bold" />
+                      </ActionIcon>
+                    }
                   />
+                </form>
+                {!isConnected && (
+                  <Text color="red" size="xs" align="center" mt="sm" weight={600}>
+                    Disconnected from IRC server. Please check your connection.
+                  </Text>
+                )}
+              </div>
 
-                  <PasswordInput
-                    label="Confirm Password"
-                    placeholder="Repeat your password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    icon={<Password size={16} />}
-                    size="md"
-                    error={confirmPassword !== "" && password !== confirmPassword ? "Passwords do not match" : null}
-                    required
-                  />
-
-                  <Stack spacing="xs">
-                    <Text size="xs" weight={700} color="dimmed" transform="uppercase">Requirements</Text>
-                    <List center spacing="xs" size="xs">
-                      {checks.map((check, i) => (
-                        <List.Item
-                          key={i}
-                          icon={
-                            <ThemeIcon color={check.met ? "green" : "gray"} size={16} radius="xl" variant="light">
-                              {check.met ? <Check size={10} weight="bold" /> : <X size={10} weight="bold" />}
-                            </ThemeIcon>
-                          }
-                          sx={{ color: check.met ? "#fff" : "#888" }}
-                        >
-                          {check.label}
-                        </List.Item>
-                      ) )}
-                    </List>
-                  </Stack>
-
-                  <Button
-                    fullWidth
-                    size="md"
-                    radius="md"
-                    color="brand"
-                    onClick={handleSetup}
-                    disabled={!allMet}
-                    loading={loading}
-                    leftIcon={<RocketLaunch size={18} weight="bold" />}
-                    sx={{
-                      background: "linear-gradient(45deg, #4c79ff 0%, #3366ff 100%)",
-                      boxShadow: allMet ? "0 4px 15px rgba(51, 102, 255, 0.4)" : "none",
-                      "&:not(:disabled):hover": {
-                        transform: "translateY(-1px)",
-                      }
-                    }}
-                  >
-                    Finish Setup
-                  </Button>
-                </Stack>
-              </Card>
+              <div className={classes.tableContainer}>
+                {books.length > 0 ? (
+                  <BookTable books={books} />
+                ) : (
+                  <div className={classes.emptyState}>
+                    {isLoading ? (
+                      <Stack align="center" spacing="md">
+                        <Loader size="lg" color="brand" />
+                        <Text color="dimmed" weight={500}>Searching IRC Highway...</Text>
+                      </Stack>
+                    ) : (
+                      <Stack align="center" spacing="sm">
+                        <Box sx={{ opacity: 0.15 }}>
+                           <Books size={120} weight="duotone" />
+                        </Box>
+                        <Title order={3} color="dimmed">No Results Yet</Title>
+                        <Text color="dimmed" size="sm" sx={{ maxWidth: 350 }}>
+                          Enter a search query above to find eBooks. Results will appear here in real-time.
+                        </Text>
+                      </Stack>
+                    )}
+                  </div>
+                )}
+              </div>
             </Stack>
           </Container>
-        </div>
+        </Box>
       )}
     </Transition>
   );

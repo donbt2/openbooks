@@ -23,7 +23,7 @@ import LoginPage from "./pages/LoginPage";
 import SearchPage from "./pages/SearchPage";
 import AdminPage from "./pages/AdminPage";
 import ConsolePage from "./pages/ConsolePage";
-import SetupPage from "./pages/SetupPage";
+
 import { checkAuth } from "./state/authSlice";
 import { RootState, useAppDispatch, useAppSelector } from "./state/store";
 import { useState } from "react";
@@ -98,7 +98,7 @@ export default function App() {
     dispatch(checkAuth());
   }, [dispatch]);
 
-  const { isInitialized, isCheckingAuth } = useAppSelector((s: RootState) => s.auth);
+  const { isCheckingAuth } = useAppSelector((s: RootState) => s.auth);
 
   return (
     <ColorSchemeProvider
@@ -143,8 +143,6 @@ export default function App() {
             <Center style={{ minHeight: "100vh" }}>
               <Loader size="xl" color="brand" />
             </Center>
-          ) : !isInitialized ? (
-            <SetupPage />
           ) : (
             <HashRouter>
               <Routes>

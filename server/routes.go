@@ -29,7 +29,6 @@ func (server *server) registerRoutes() *chi.Mux {
 	router.Handle("/*", server.staticFilesHandler("app/dist"))
 
 	// Public auth routes
-	router.Get("/api/auth/status", server.authStatusHandler())
 	router.Post("/api/register", server.registerHandler())
 	router.Post("/api/login", server.loginHandler())
 	router.Post("/api/logout", server.logoutHandler())
@@ -127,14 +126,6 @@ func (server *server) clientByUsername(username string) (*Client, bool) {
 	return nil, false
 }
 
-func (server *server) authStatusHandler() http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		initialized := server.userStore.HasUsers()
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]bool{"initialized": initialized})
-	}
-}
-
 // --- Auth Handlers ---
 
 type authRequest struct {
@@ -156,32 +147,14 @@ func (server *server) registerHandler() http.HandlerFunc {
 			return
 		}
 
-		isFirstUser := !server.userStore.HasUsers()
-
-		// Requirement: First user must be 'admin'
-		if isFirstUser && req.Username != "admin" {
-			http.Error(w, `{"error":"The first user must be 'admin'"}`, http.StatusBadRequest)
-			return
-		}
 
 		if len(req.Username) < 3 {
 			http.Error(w, `{"error":"Username must be at least 3 characters"}`, http.StatusBadRequest)
 			return
 		}
 
-		// Password Complexity Validation
-		var minLen int
-		var requireSymbol bool
-
-		if isFirstUser {
-			minLen = 10
-			requireSymbol = true
-		} else {
-			minLen = 8
-			requireSymbol = false
-		}
-
-		if err := validatePassword(req.Password, minLen, requireSymbol); err != nil {
+		// Standard Password Complexity Validation: 8+ chars, 1 upper, 1 lower, 1 number
+		if err := validatePassword(req.Password, 8, false); err != nil {
 			http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusBadRequest)
 			return
 		}
@@ -483,7 +456,6 @@ func validatePassword(password string, minLen int, requireSymbol bool) error {
 		hasUpper  bool
 		hasLower  bool
 		hasNumber bool
-		hasSymbol bool
 	)
 
 	for _, char := range password {
@@ -494,8 +466,6 @@ func validatePassword(password string, minLen int, requireSymbol bool) error {
 			hasLower = true
 		case '0' <= char && char <= '9':
 			hasNumber = true
-		case strings.ContainsRune("!@#$%^&*()_+-=[]{}|;':\",./<>?", char):
-			hasSymbol = true
 		}
 	}
 
@@ -507,9 +477,6 @@ func validatePassword(password string, minLen int, requireSymbol bool) error {
 	}
 	if !hasNumber {
 		return fmt.Errorf("password must contain at least one number")
-	}
-	if requireSymbol && !hasSymbol {
-		return fmt.Errorf("password must contain at least one symbol (!@#$%^&*...)")
 	}
 
 	return nil

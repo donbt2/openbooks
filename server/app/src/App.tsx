@@ -24,6 +24,7 @@ import SearchPage from "./pages/SearchPage";
 import AdminPage from "./pages/AdminPage";
 import ConsolePage from "./pages/ConsolePage";
 import SetupPage from "./pages/SetupPage";
+import LogsPage from "./pages/LogsPage";
 
 import { checkAuth, checkInitStatus } from "./state/authSlice";
 import { connectWebSocket } from "./state/socketMiddleware";
@@ -188,6 +189,7 @@ export default function App() {
                           <div className={classes.wrapper}>
                             <Routes>
                               <Route path="/" element={<SearchPage />} />
+                              <Route path="/logs" element={<LogsPage />} />
                               <Route
                                 path="/admin"
                                 element={

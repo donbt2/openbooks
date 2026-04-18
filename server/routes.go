@@ -495,7 +495,7 @@ func validatePassword(password string, minLen int, requireSymbol bool) error {
 		return fmt.Errorf("password must contain at least one number")
 	}
 	if requireSymbol && !hasSymbol {
-		return fmt.Errorf("password must contain at least one symbol (!@#$%^&* etc.)")
+		return fmt.Errorf("password must contain at least one symbol (!@#$%%^&* etc.)")
 	}
 
 	return nil

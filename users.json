@@ -1,0 +1,8 @@
+[
+  {
+    "username": "admin",
+    "passwordHash": "$2a$10$A4Gf9lA8ZnpKAjPwm65Kp.R7uQpj3aWDwXqzp2sPmR38Rri3j6/uy",
+    "createdAt": "2026-04-18T12:28:00.666732-04:00",
+    "isAdmin": true
+  }
+]

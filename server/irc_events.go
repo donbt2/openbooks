@@ -21,6 +21,9 @@ func (server *server) NewIrcEventHandler(client *Client) core.EventHandler {
 
 	// Admin Console Pipe
 	handler[core.Message] = func(text string) {
+		// Always stream raw IRC traffic back to the owning client so logs can be shown in-browser.
+		client.send <- newConsoleDataResponse(client.irc.Username, text)
+
 		server.mu.RLock()
 		defer server.mu.RUnlock()
 

@@ -20,7 +20,8 @@ import {
   Shield,
   Sidebar as SidebarIcon,
   SignOut,
-  Sun
+  Sun,
+  Terminal
 } from "phosphor-react";
 import { useNavigate } from "react-router-dom";
 import { logout } from "../../state/authSlice";
@@ -184,6 +185,17 @@ export default function Sidebar() {
                 <SidebarIcon weight="bold" size={18} />
               </ActionIcon>
             </motion.div>
+            <Tooltip label="IRC Logs">
+              <motion.div whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}>
+                <ActionIcon
+                  variant="light"
+                  onClick={() => {
+                    navigate("/logs");
+                  }}>
+                  <Terminal weight="bold" size={18} />
+                </ActionIcon>
+              </motion.div>
+            </Tooltip>
             {isAdmin && (
               <Tooltip label="Admin Dashboard">
                 <motion.div whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}>

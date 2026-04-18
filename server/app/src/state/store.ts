@@ -23,7 +23,7 @@ export const store = configureStore({
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware().concat(
-      websocketConn(getWebsocketURL().href),
+      websocketConn,
       openbooksApi.middleware
     ),
 });

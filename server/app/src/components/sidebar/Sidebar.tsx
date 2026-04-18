@@ -146,7 +146,7 @@ export default function Sidebar() {
       <Navbar.Section className={classes.footer} p="sm">
         <Group position="apart" noWrap>
           <Group>
-            {username ? (
+            {username || authUser ? (
               <>
                 <IdentificationBadge size={24} />
                 <Text

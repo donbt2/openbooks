@@ -110,21 +110,6 @@ func Start(config Config) {
 
 	server.userStore = userStore
 	
-	// First-boot initialization
-	if !userStore.HasUsers() {
-		server.log.Println("INIT: Performing first-time system initialization.")
-		if err := userStore.CreateUser("admin", "defaultpassword"); err != nil {
-			server.log.Printf("INIT: Failed to create default admin account: %v\n", err)
-		} else {
-			server.log.Println("----------------------------------------------------------------")
-			server.log.Println("INIT: SUCCESS! Default administrator account created.")
-			server.log.Println("INIT: Username: 'admin'")
-			server.log.Println("INIT: Password: 'defaultpassword'")
-			server.log.Println("INIT: IMPORTANT: Change this password in the dashboard immediately!")
-			server.log.Println("----------------------------------------------------------------")
-		}
-	}
-
 	routes := server.registerRoutes()
 
 	ctx, cancel := context.WithCancel(context.Background())

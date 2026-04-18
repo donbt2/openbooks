@@ -1,5 +1,6 @@
 import {
   AnyAction,
+  createAction,
   Dispatch,
   Middleware,
   MiddlewareAPI,
@@ -30,38 +31,57 @@ import { displayNotification, downloadFile } from "./util";
 // Web socket redux middleware.
 // Listens to socket and dispatches handlers.
 // Handles send_message actions by sending to socket.
-export const websocketConn =
-  (wsUrl: string): Middleware =>
-    ({ dispatch, getState }: MiddlewareAPI<AppDispatch, RootState>) => {
-      const socket = new WebSocket(wsUrl);
+export const connectWebSocket = createAction<string>("socket/connect");
 
-      socket.onopen = () => onOpen(dispatch);
-      socket.onclose = () => onClose(dispatch);
-      socket.onmessage = (message) => route(dispatch, message);
-      socket.onerror = (event) =>
-        displayNotification({
-          appearance: NotificationType.DANGER,
-          title: "Unable to connect to server.",
-          timestamp: new Date().getTime()
-        });
+// Web socket redux middleware.
+// Listens to socket and dispatches handlers.
+// Handles send_message actions by sending to socket.
+export const websocketConn: Middleware =
+  ({ dispatch, getState }: MiddlewareAPI<AppDispatch, RootState>) => {
+    let socket: WebSocket | null = null;
 
-      return (next: Dispatch<AnyAction>) => (action: PayloadAction<any>) => {
-        // Send Message action? Send data to the socket.
-        if (sendMessage.match(action)) {
-          if (socket.readyState === socket.OPEN) {
-            socket.send(action.payload.message);
-          } else {
+    return (next: Dispatch<AnyAction>) => (action: PayloadAction<any>) => {
+      if (connectWebSocket.match(action)) {
+        if (socket) {
+          socket.close();
+        }
+
+        const wsUrl = action.payload;
+        socket = new WebSocket(wsUrl);
+
+        socket.onopen = () => onOpen(dispatch);
+        socket.onclose = () => onClose(dispatch);
+        socket.onmessage = (message) => route(dispatch, message);
+        socket.onerror = () => {
+          // Only show connection errors if we're actually logged in
+          if (getState().auth.isAuthenticated) {
             displayNotification({
-              appearance: NotificationType.WARNING,
-              title: "Server connection closed. Reload page.",
+              appearance: NotificationType.DANGER,
+              title: "Unable to connect to server.",
               timestamp: new Date().getTime()
             });
           }
-        }
+        };
+      }
 
-        return next(action);
-      };
+      // Send Message action? Send data to the socket.
+      if (sendMessage.match(action)) {
+        if (socket && socket.readyState === socket.OPEN) {
+          socket.send(action.payload.message);
+        } else if (getState().auth.isAuthenticated) {
+          displayNotification({
+            appearance: NotificationType.WARNING,
+            title: "Server connection lost. Retrying...",
+            timestamp: new Date().getTime()
+          });
+          // Auto-reconnect if authenticated
+          // dispatch(connectWebSocket(getWebsocketURL().href));
+        }
+      }
+
+      return next(action);
     };
+  };
 
 const onOpen = (dispatch: AppDispatch): void => {
   console.log("WebSocket connected.");

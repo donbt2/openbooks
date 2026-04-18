@@ -32,6 +32,7 @@ func (server *server) registerRoutes() *chi.Mux {
 	router.Post("/api/register", server.registerHandler())
 	router.Post("/api/login", server.loginHandler())
 	router.Post("/api/logout", server.logoutHandler())
+	router.Get("/api/init-status", server.initStatusHandler())
 
 	// Protected routes — require valid JWT
 	router.Group(func(r chi.Router) {
@@ -153,8 +154,8 @@ func (server *server) registerHandler() http.HandlerFunc {
 			return
 		}
 
-		// Standard Password Complexity Validation: 8+ chars, 1 upper, 1 lower, 1 number
-		if err := validatePassword(req.Password, 8, false); err != nil {
+		// Hardened Password Validation: 10+ chars, upper, lower, number, and symbol
+		if err := validatePassword(req.Password, 10, true); err != nil {
 			http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusBadRequest)
 			return
 		}
@@ -237,10 +238,14 @@ func (server *server) meHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		username := getUsernameFromCtx(r.Context())
 		user, _ := server.userStore.GetUser(username)
+		isAdmin := false
+		if user != nil {
+			isAdmin = user.IsAdmin
+		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(authResponse{
 			Username: username,
-			IsAdmin:  user.IsAdmin || username == "admin",
+			IsAdmin:  isAdmin,
 		})
 	}
 }
@@ -371,6 +376,14 @@ func (server *server) deleteBooksHandler() http.HandlerFunc {
 	}
 }
 
+func (server *server) initStatusHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		initialized := server.userStore.HasUsers()
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]bool{"initialized": initialized})
+	}
+}
+
 func (server *server) listUsersHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		users := server.userStore.ListUsers()
@@ -456,6 +469,7 @@ func validatePassword(password string, minLen int, requireSymbol bool) error {
 		hasUpper  bool
 		hasLower  bool
 		hasNumber bool
+		hasSymbol bool
 	)
 
 	for _, char := range password {
@@ -466,6 +480,8 @@ func validatePassword(password string, minLen int, requireSymbol bool) error {
 			hasLower = true
 		case '0' <= char && char <= '9':
 			hasNumber = true
+		case (char >= '!' && char <= '/') || (char >= ':' && char <= '@') || (char >= '[' && char <= '`') || (char >= '{' && char <= '~'):
+			hasSymbol = true
 		}
 	}
 
@@ -477,6 +493,9 @@ func validatePassword(password string, minLen int, requireSymbol bool) error {
 	}
 	if !hasNumber {
 		return fmt.Errorf("password must contain at least one number")
+	}
+	if requireSymbol && !hasSymbol {
+		return fmt.Errorf("password must contain at least one symbol (!@#$%^&* etc.)")
 	}
 
 	return nil

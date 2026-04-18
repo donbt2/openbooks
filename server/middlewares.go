@@ -54,7 +54,7 @@ func (server *server) requireAdmin(next http.Handler) http.Handler {
 		username := getUsernameFromCtx(r.Context())
 		user, exists := server.userStore.GetUser(username)
 		// Hardcoded override for user "admin"
-		isAdmin := (exists && user.IsAdmin) || username == "admin"
+		isAdmin := (exists && user.IsAdmin)
 		if !isAdmin {
 			server.log.Printf("Unauthorized admin access attempt by: %s\n", username)
 			w.WriteHeader(http.StatusForbidden)

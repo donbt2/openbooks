@@ -23,8 +23,11 @@ import LoginPage from "./pages/LoginPage";
 import SearchPage from "./pages/SearchPage";
 import AdminPage from "./pages/AdminPage";
 import ConsolePage from "./pages/ConsolePage";
+import SetupPage from "./pages/SetupPage";
 
-import { checkAuth } from "./state/authSlice";
+import { checkAuth, checkInitStatus } from "./state/authSlice";
+import { connectWebSocket } from "./state/socketMiddleware";
+import { getWebsocketURL } from "./state/util";
 import { RootState, useAppDispatch, useAppSelector } from "./state/store";
 import { useState } from "react";
 
@@ -64,6 +67,17 @@ function PrivateRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+// Guard component for system initialization
+function InitRoute({ children }: { children: React.ReactNode }) {
+  const { isInitialized } = useAppSelector((s: RootState) => s.auth);
+
+  if (isInitialized === false) {
+    return <SetupPage />;
+  }
+
+  return <>{children}</>;
+}
+
 // Guard component for admin users
 function AdminRoute({ children }: { children: React.ReactNode }) {
   const { isAdmin, isCheckingAuth } = useAppSelector((s: RootState) => s.auth);
@@ -93,12 +107,20 @@ export default function App() {
 
   const dispatch = useAppDispatch();
 
-  // Check for existing session on mount
+  // Check for existing session and system status on mount
   useEffect(() => {
     dispatch(checkAuth());
+    dispatch(checkInitStatus());
   }, [dispatch]);
 
-  const { isCheckingAuth } = useAppSelector((s: RootState) => s.auth);
+  const { isCheckingAuth, isAuthenticated, isInitialized } = useAppSelector((s: RootState) => s.auth);
+
+  // Trigger WebSocket connection when authenticated
+  useEffect(() => {
+    if (isAuthenticated) {
+      dispatch(connectWebSocket(getWebsocketURL().href));
+    }
+  }, [isAuthenticated, dispatch]);
 
   return (
     <ColorSchemeProvider
@@ -139,58 +161,60 @@ export default function App() {
           }
         }}>
         <NotificationsProvider position="top-center">
-          {isCheckingAuth ? (
+          {isCheckingAuth || isInitialized === null ? (
             <Center style={{ minHeight: "100vh" }}>
               <Loader size="xl" color="brand" />
             </Center>
           ) : (
             <HashRouter>
-              <Routes>
-                {/* Authenticated Routes */}
-                <Route
-                  path="/*"
-                  element={
-                    <PrivateRoute>
-                      <AppShell
-                        navbar={<Sidebar />}
-                        padding={0}
-                        styles={(theme) => ({
-                          main: {
-                            background:
-                              theme.colorScheme === "dark"
-                                ? `linear-gradient(135deg, ${theme.colors.dark[8]} 0%, ${theme.colors.dark[7]} 50%, ${theme.colors.brand[9]} 100%)`
-                                : `linear-gradient(135deg, ${theme.colors.gray[1]} 0%, ${theme.colors.gray[0]} 50%, ${theme.colors.brand[0]} 100%)`
-                          }
-                        })}>
-                        <div className={classes.wrapper}>
-                          <Routes>
-                            <Route path="/" element={<SearchPage />} />
-                            <Route
-                              path="/admin"
-                              element={
-                                <AdminRoute>
-                                  <AdminPage />
-                                </AdminRoute>
-                              }
-                            />
-                            <Route
-                              path="/console/:username"
-                              element={
-                                <AdminRoute>
-                                  <ConsolePage />
-                                </AdminRoute>
-                              }
-                            />
-                            {/* Fallback to SearchPage for any other nested route */}
-                            <Route path="*" element={<Navigate to="/" replace />} />
-                          </Routes>
-                          <NotificationDrawer />
-                        </div>
-                      </AppShell>
-                    </PrivateRoute>
-                  }
-                />
-              </Routes>
+              <InitRoute>
+                <Routes>
+                  {/* Authenticated Routes */}
+                  <Route
+                    path="/*"
+                    element={
+                      <PrivateRoute>
+                        <AppShell
+                          navbar={<Sidebar />}
+                          padding={0}
+                          styles={(theme) => ({
+                            main: {
+                              background:
+                                theme.colorScheme === "dark"
+                                  ? `linear-gradient(135deg, ${theme.colors.dark[8]} 0%, ${theme.colors.dark[7]} 50%, ${theme.colors.brand[9]} 100%)`
+                                  : `linear-gradient(135deg, ${theme.colors.gray[1]} 0%, ${theme.colors.gray[0]} 50%, ${theme.colors.brand[0]} 100%)`
+                            }
+                          })}>
+                          <div className={classes.wrapper}>
+                            <Routes>
+                              <Route path="/" element={<SearchPage />} />
+                              <Route
+                                path="/admin"
+                                element={
+                                  <AdminRoute>
+                                    <AdminPage />
+                                  </AdminRoute>
+                                }
+                              />
+                              <Route
+                                path="/console/:username"
+                                element={
+                                  <AdminRoute>
+                                    <ConsolePage />
+                                  </AdminRoute>
+                                }
+                              />
+                              {/* Fallback to SearchPage for any other nested route */}
+                              <Route path="*" element={<Navigate to="/" replace />} />
+                            </Routes>
+                            <NotificationDrawer />
+                          </div>
+                        </AppShell>
+                      </PrivateRoute>
+                    }
+                  />
+                </Routes>
+              </InitRoute>
             </HashRouter>
           )}
         </NotificationsProvider>

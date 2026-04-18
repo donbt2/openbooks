@@ -8,6 +8,7 @@ interface AuthState {
   isLoading: boolean;
   error: string | null;
   isCheckingAuth: boolean;
+  isInitialized: boolean | null;
 }
 
 const initialState: AuthState = {
@@ -17,6 +18,7 @@ const initialState: AuthState = {
   isLoading: false,
   error: null,
   isCheckingAuth: true,
+  isInitialized: null,
 };
 
 const authApiUrl = (path: string): string => {
@@ -107,6 +109,20 @@ export const logout = createAsyncThunk("auth/logout", async () => {
   });
 });
 
+export const checkInitStatus = createAsyncThunk(
+  "auth/checkInitStatus",
+  async (_, { rejectWithValue }) => {
+    try {
+      const res = await fetch(authApiUrl("init-status"));
+      if (!res.ok) return rejectWithValue("Failed to check status");
+      const data = await res.json();
+      return data.initialized;
+    } catch {
+      return rejectWithValue("Network error");
+    }
+  }
+);
+
 const authSlice = createSlice({
   name: "auth",
   initialState,
@@ -170,6 +186,17 @@ const authSlice = createSlice({
       state.isAuthenticated = false;
       state.user = null;
       state.isAdmin = false;
+    });
+
+    // checkInitStatus
+    builder.addCase(checkInitStatus.fulfilled, (state, action) => {
+      state.isInitialized = action.payload as boolean;
+      // If the system is not initialized, clear any existing session state
+      if (!state.isInitialized) {
+        state.isAuthenticated = false;
+        state.user = null;
+        state.isAdmin = false;
+      }
     });
   },
 });

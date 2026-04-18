@@ -23,7 +23,8 @@ func init() {
 	serverCmd.Flags().StringVar(&serverConfig.Basepath, "basepath", "/", `Base path where the application is accessible. For example "/openbooks/".`)
 	serverCmd.Flags().BoolVarP(&openBrowser, "browser", "b", false, "Open the browser on server start.")
 	serverCmd.Flags().BoolVar(&serverConfig.Persist, "persist", false, "Persist eBooks in 'dir'. Default is to delete after sending.")
-	serverCmd.Flags().StringVarP(&serverConfig.DownloadDir, "dir", "d", filepath.Join(os.TempDir(), "openbooks"), "The directory where eBooks are saved when persist enabled.")
+	homeDir, _ := os.UserHomeDir()
+	serverCmd.Flags().StringVarP(&serverConfig.DownloadDir, "dir", "d", filepath.Join(homeDir, "Downloads"), "The directory where eBooks are saved.")
 	serverCmd.Flags().BoolVar(&serverConfig.ResetUsers, "reset-users", false, "Wipe all users from the system on startup.")
 }
 

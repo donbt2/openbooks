@@ -57,21 +57,6 @@ func (server *server) routeMessage(message Request, c *Client) {
 
 // handle ConnectionRequests and either connect to the server or do nothing
 func (c *Client) startIrcConnection(server *server) {
-	// Skip IRC connection for the hardcoded 'admin' user or if requested
-	if c.irc.Username == "admin" {
-		c.log.Println("Admin user identified. Bypassing direct IRC connection.")
-		c.send <- ConnectionResponse{
-			StatusResponse: StatusResponse{
-				MessageType:      CONNECT,
-				NotificationType: SUCCESS,
-				Title:            "Admin Mode: System Management Active",
-				Detail:           "Direct IRC access disabled for administrative security.",
-			},
-			Name: "admin",
-		}
-		return
-	}
-
 	c.log.Printf("Attempting to connect to IRC server: %s (TLS: %v) as %s", server.config.Server, server.config.EnableTLS, c.irc.Username)
 	err := core.Join(c.irc, server.config.Server, server.config.EnableTLS)
 	if err != nil {
